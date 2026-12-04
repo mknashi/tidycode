@@ -228,7 +228,7 @@ export class ActionManager {
 
     // Check if provider supports this action
     const metadata = ACTION_METADATA[actionId];
-    if (metadata?.capability && !providerManager.hasCapability(metadata.capability)) {
+    if (metadata?.capability && !(options.providerManager || providerManager).hasCapability(metadata.capability)) {
       return ActionResult.failure(
         actionId,
         `Current provider does not support: ${metadata.name}`

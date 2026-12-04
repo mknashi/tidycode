@@ -27,6 +27,18 @@ POST {{base_url}}/anything
 Accept: application/json
 
 ### Binary upload
-# @body binary
 # Open this request in the API client and select a file before sending.
 POST {{base_url}}/anything
+Accept: application/json
+Content-Type: application/json
+
+{
+  "name": "Test User 2398",
+  "email": "tester2572@example.test",
+  "age": 43,
+  "active": true
+}
+
+### Test Get
+GET {{base_url}}/test
+Content-Type: application/json

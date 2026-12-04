@@ -5,6 +5,24 @@ All notable changes to Tidy Code will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Structure editing for JSON, XML, YAML, and TOML, with Edit, Add, and Delete controls shown on row hover or keyboard focus.
+- Nested structure templates with a preview before Apply. JSON, YAML, and TOML templates fill automatically when selected; XML offers an empty structure from an existing element with the same name.
+- Automatic formatting, editor focus, and selection of added or edited nodes. Each edit and its formatting can be undone together.
+- XML element names, attributes, child/sibling insertion, plain text or inner XML, and explicit closing tags for new empty elements.
+- YAML mappings, sequences, literal and folded strings, anchors, aliases, merge keys, multiple documents, and comment/tag preservation. Anchor renames update aliases; deletion cannot leave dangling aliases.
+- TOML tables, arrays of tables, inline tables, array items, quoted/dotted keys, string styles, and typed values. Source edits preserve comments and numeric/date/time representations; templates use typed placeholders instead of null.
+- A node chooser for YAML and TOML rows that contain multiple logical nodes on one source line.
+
+### Changed
+
+- Moved structure layout and expand/collapse controls to a footer so they do not cover document content.
+- Marked AI Assistant as Beta in navigation and its workspace header; added a Home entry point alongside API Client.
+- Refreshed Home, in-app Help, and documentation with structure editing workflows and format-specific guidance.
+
 ## [1.1.0] - 2026-04-08
 
 ### Added

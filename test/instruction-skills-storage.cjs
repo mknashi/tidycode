@@ -1,0 +1,17 @@
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');const assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});try{
+ const page=await browser.newPage();page.setDefaultTimeout(10000);await page.addInitScript(()=>{localStorage.setItem('privacy-banner-dismissed','true');localStorage.setItem('tidycode-analytics-consent','denied');});await page.goto('http://127.0.0.1:5193/?tool=assistant');
+ const original=await page.evaluate(async()=>{
+  const {buildSkill}=await import('/src/services/skills/packages.js');const {saveSkills}=await import('/src/services/skills/storage.js');
+  const skill=await buildSkill({id:crypto.randomUUID(),name:'Stored skill',description:'A test skill',instructions:'ORIGINAL_SAVED_INSTRUCTIONS',resources:[],revision:1,enabled:true,sourceName:'fixture'});await saveSkills([skill]);return skill;
+ });
+ await page.reload();const chat=page.locator('[data-assistant-pane="chat"]');await chat.getByTitle('Review and activate instruction skills',{exact:true}).click();const dialog=page.getByRole('dialog',{name:'Instruction skills',exact:true});await dialog.getByLabel('Skill library').selectOption({label:'Stored skill'});
+ await page.evaluate(()=>{const original=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...args){if(this.name==='library')throw new DOMException('Test quota exceeded','QuotaExceededError');return original.apply(this,args);};});
+ await dialog.getByLabel('Skill instructions',{exact:true}).fill('UNSAVED_EDIT');await dialog.getByRole('button',{name:'Save skill on device',exact:true}).click();await dialog.getByRole('status').filter({hasText:/quota/i}).waitFor();
+ const saved=await page.evaluate(async()=>{const {loadSkills}=await import('/src/services/skills/storage.js');return loadSkills();});assert.equal(saved[0].instructions,original.instructions);assert.equal(saved[0].revision,1);assert.equal(saved[0].packageHash,original.packageHash);
+ // Corrupt stored hashes without going through the validated write API.
+ await page.reload();await page.evaluate(async()=>{const db=await new Promise(resolve=>{const r=indexedDB.open('tidycode-instruction-skills',1);r.onsuccess=()=>resolve(r.result);});try{await new Promise((resolve,reject)=>{const tx=db.transaction('library','readwrite'),store=tx.objectStore('library'),r=store.get('skills');r.onsuccess=()=>{r.result[0].packageHash='0'.repeat(64);store.put(r.result,'skills');};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}finally{db.close();}});
+ await page.reload();await chat.getByTitle('Review and activate instruction skills',{exact:true}).click();await dialog.getByRole('alert').filter({hasText:/hash/}).waitFor();assert.equal(await dialog.getByRole('button',{name:'Import skill folder',exact:true}).isDisabled(),true);
+ const hash=await page.evaluate(async()=>{const db=await new Promise(resolve=>{const r=indexedDB.open('tidycode-instruction-skills',1);r.onsuccess=()=>resolve(r.result);});try{return await new Promise(resolve=>{const r=db.transaction('library').objectStore('library').get('skills');r.onsuccess=()=>resolve(r.result[0].packageHash);});}finally{db.close();}});assert.equal(hash,'0'.repeat(64));
+ console.log('PASS: quota failures preserve saved skill content/revision; corrupt libraries block writes and preserve original data');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});

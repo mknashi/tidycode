@@ -412,7 +412,7 @@
                 <h4>Real-time Validation</h4>
                 <p>
                     Syntax errors are highlighted in real-time as you type. Look for red underlines
-                    and error messages in the Structure panel. This helps you catch mistakes before
+                    and error messages in the error panel. This helps you catch mistakes before
                     they become problems. Works with JSON, XML, YAML, and TOML files.
                 </p>
             </div>
@@ -420,10 +420,19 @@
             <div class="tip-card">
                 <h4>Structure View</h4>
                 <p>
-                    Toggle the Structure panel to see a tree view of your data document. Click on
-                    any node to jump directly to that location in your file. Perfect for navigating
-                    large configuration files, API responses, or TOML config files.
+                    Open Structure for a JSON, XML, YAML, or TOML file. Click a row to navigate,
+                    or hover or focus it to reveal Edit, Add, and Delete. Review the dialog and click Apply
+                    to update and format the editor. Added and edited nodes are selected automatically;
+                    Cmd/Ctrl+Z undoes the change and formatting together. Layout and expand/collapse controls
+                    stay in the footer. Use the YAML/TOML row selector when several nodes share a line.
                 </p>
+                <ul>
+                    <li><strong>JSON:</strong> Choose String for plain text or JSON for typed values. Use [] for an array and {} for an object. Selecting a nested template fills null placeholders automatically.</li>
+                    <li><strong>XML:</strong> Add a child or sibling, enter attributes, and choose plain text or inner XML. Empty elements receive matching tags, such as &lt;book&gt;&lt;/book&gt;. Same-named elements can supply empty nested structures.</li>
+                    <li><strong>YAML:</strong> Choose literal (|) or folded (&gt;) multiline strings, set optional anchors, or enter aliases in YAML value mode. Anchor renames update references; deleting a referenced anchor is blocked.</li>
+                    <li><strong>TOML:</strong> Create [tables] or [[arrays of tables]], use relative nested headers, and enable dotted keys when needed. Templates use typed defaults rather than null.</li>
+                    <li><strong>Before Apply:</strong> Review generated fields. Fix invalid syntax first, and reopen the dialog if the editor changed while it was open.</li>
+                </ul>
             </div>
         </div>
 
@@ -480,11 +489,11 @@
             </div>
 
             <div class="tip-card">
-                <h4>AI Assistance</h4>
+                <h4>AI Assistant (Beta)</h4>
                 <p>
-                    Enable AI integration (OpenAI, Claude, or Ollama) for advanced code suggestions,
-                    error fixes, and explanations. The AI can help refactor code, explain complex
-                    logic, or suggest improvements.
+                    Open AI Assistant (Beta) to chat beside your files. Choose a model in Connections,
+                    add context explicitly, and review proposed edits. The assistant can explain complex
+                    logic and suggest improvements.
                 </p>
             </div>
         </div>

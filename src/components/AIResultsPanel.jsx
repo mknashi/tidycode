@@ -50,11 +50,13 @@ const NEW_TAB_ACTIONS = [ACTION_IDS.GENERATE_TESTS, ACTION_IDS.INFER_SCHEMA, ACT
 
 export default function AIResultsPanel({
   theme = 'dark',
+  executionLabel,
   result = null,
   isLoading = false,
   error = null,
   originalContent = '',
   onClose,
+  onAbort,
   onCopy,
   onOpenInNewTab,
   onRegenerate,
@@ -191,7 +193,8 @@ export default function AIResultsPanel({
               {result.metadata.analysisTypeName || result.metadata.analysisType}
             </span>
           )}
-          <AIProviderSelector
+          {executionLabel && <span className="text-xs text-indigo-400">{executionLabel}</span>}
+          {!executionLabel && <AIProviderSelector
             theme={theme}
             currentProvider={currentProvider}
             currentModel={currentModel}
@@ -199,7 +202,7 @@ export default function AIResultsPanel({
             onModelChange={onModelChange}
             disabled={isLoading}
             refreshKey={refreshKey}
-          />
+          />}
         </div>
 
         {/* Toolbar */}
@@ -256,6 +259,7 @@ export default function AIResultsPanel({
             />
           </button>
 
+          {isLoading && onAbort && <button onClick={onAbort} title="Stop AI action" className={`p-1 rounded text-xs ${btnClasses}`}>Stop</button>}
           {/* Close */}
           <button
             onClick={onClose}

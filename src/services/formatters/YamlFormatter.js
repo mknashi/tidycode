@@ -1,3 +1,4 @@
+import { parseYAMLDocuments, formatStructureYAML, editableYAMLStructure } from '../../utils/yamlStructureEditing';
 import yaml from 'js-yaml';
 import { BaseFormatter } from './BaseFormatter';
 
@@ -67,15 +68,11 @@ export class YamlFormatter extends BaseFormatter {
     const warnings = [];
 
     try {
-      yaml.load(content, {
-        schema: yaml.DEFAULT_SCHEMA,
-        onWarning: (warning) => {
-          warnings.push(this.createWarning(warning.message, {
-            line: warning.mark?.line + 1,
-            column: warning.mark?.column + 1
-          }));
-        }
-      });
+      const documents = parseYAMLDocuments(content);
+      for (const doc of documents) warnings.push(...doc.warnings.map(warning => this.createWarning(warning.message, {
+        line: warning.linePos?.[0]?.line,
+        column: warning.linePos?.[0]?.col,
+      })));
       return { valid: true, errors: [], warnings };
     } catch (error) {
       return {
@@ -87,27 +84,8 @@ export class YamlFormatter extends BaseFormatter {
   }
 
   format(content, options = {}) {
-    const {
-      indent = 2,
-      lineWidth = 80,
-      noRefs = true,
-      sortKeys = false,
-      quotingType = '"',
-      forceQuotes = false
-    } = options;
-
     try {
-      const parsed = yaml.load(content);
-      const formatted = yaml.dump(parsed, {
-        indent,
-        lineWidth,
-        noRefs,
-        sortKeys,
-        quotingType,
-        forceQuotes,
-        noCompatMode: true
-      });
-      return { formatted, errors: [] };
+      return { formatted: formatStructureYAML(content, options), errors: [] };
     } catch (error) {
       return { formatted: null, errors: [this.parseYamlError(error)] };
     }
@@ -136,10 +114,7 @@ export class YamlFormatter extends BaseFormatter {
 
   buildStructure(content) {
     try {
-      const parsed = yaml.load(content);
-      const lines = content.split('\n');
-      this.nodeCounter = 0;
-      return { nodes: this.buildNodes(parsed, null, 0, lines, 1), errors: [] };
+      return { nodes: editableYAMLStructure(content), errors: [] };
     } catch (error) {
       return { nodes: [], errors: [this.parseYamlError(error)] };
     }
@@ -230,8 +205,8 @@ export class YamlFormatter extends BaseFormatter {
   parseYamlError(error) {
     return {
       message: error.message,
-      line: error.mark?.line != null ? error.mark.line + 1 : null,
-      column: error.mark?.column != null ? error.mark.column + 1 : null,
+      line: error.linePos?.[0]?.line ?? (error.mark?.line != null ? error.mark.line + 1 : null),
+      column: error.linePos?.[0]?.col ?? (error.mark?.column != null ? error.mark.column + 1 : null),
       reason: error.reason || 'YAML syntax error',
       snippet: error.mark?.snippet || null,
       severity: 'error',

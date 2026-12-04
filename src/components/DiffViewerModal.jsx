@@ -3,7 +3,7 @@ import React, { useMemo, useRef, useEffect, useState } from 'react';
 import { X, Check, XCircle } from 'lucide-react';
 import { generateDiff, getDiffStats, getInlineDiff } from '../utils/DiffUtils';
 
-const DiffViewerModal = ({ original, fixed, onAccept, onReject, theme, fontSize = 'xs', canReplaceCurrent = true, repairLabel = 'Suggested repair' }) => {
+const DiffViewerModal = ({ original, fixed, onAccept, onReject, theme, fontSize = 'xs', canReplaceCurrent = true, repairLabel = 'Suggested repair', originalLabel = 'Original (with errors)', formatOnAccept = true }) => {
   const [destination, setDestination] = useState(() => canReplaceCurrent ? 'current-tab' : 'new-tab');
   useEffect(() => { if (!canReplaceCurrent) setDestination('new-tab'); }, [canReplaceCurrent]);
   const [ignoreBlankLines, setIgnoreBlankLines] = useState(false);
@@ -545,8 +545,8 @@ const DiffViewerModal = ({ original, fixed, onAccept, onReject, theme, fontSize 
             )}
 
             <button
-              title="Accept all changes and format the document"
-              onClick={() => onAccept(fixed, destination, { format: true })}
+              title={formatOnAccept ? 'Accept all changes and format the document' : 'Accept all changes'}
+              onClick={() => onAccept(fixed, destination, { format: formatOnAccept })}
               className={`flex items-center gap-2 px-5 py-2.5 rounded transition-colors font-medium ${
                 theme === 'dark'
                   ? 'bg-green-600 hover:bg-green-700 text-white'

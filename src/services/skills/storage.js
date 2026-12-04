@@ -1,0 +1,5 @@
+import {validateLibrary} from './packages.js';
+function open(){return new Promise((resolve,reject)=>{const request=indexedDB.open('tidycode-instruction-skills',1);request.onupgradeneeded=()=>request.result.createObjectStore('library');request.onsuccess=()=>resolve(request.result);request.onerror=request.onblocked=()=>reject(new Error('Could not open the skill library. Existing data was preserved.'));});}
+async function record(mode,value){const db=await open();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('library',mode),store=tx.objectStore('library'),request=mode==='readonly'?store.get('skills'):store.put(value,'skills');tx.oncomplete=()=>resolve(request.result);tx.onerror=tx.onabort=()=>reject(new Error('Could not save the skill library. Check available storage; previous data was preserved.'));});}finally{db.close();}}
+export async function loadSkills(){const value=await record('readonly');return value===undefined?[]:validateLibrary(value);}
+export async function saveSkills(skills){const validated=await validateLibrary(skills);await record('readwrite',validated);return validated;}

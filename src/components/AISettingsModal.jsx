@@ -40,7 +40,7 @@ const DEFAULT_LSP_CONFIG = Object.keys(LSP_SERVERS).reduce((acc, lang) => {
   return acc;
 }, {});
 
-const AISettingsModal = ({ settings, onSave, onClose, theme, isDesktop, desktopAIService, onTriggerSetupWizard }) => {
+const AISettingsModal = ({ onOpenConnections, settings, onSave, onClose, theme, isDesktop, desktopAIService, onTriggerSetupWizard }) => {
   const nanoStatus = useSyncExternalStore(chromeNanoProvider.status.subscribe, chromeNanoProvider.status.getSnapshot);
   const nanoUnavailable = ['checking', 'unsupported'].includes(nanoStatus.state);
   const [localSettings, setLocalSettings] = useState({
@@ -1001,6 +1001,7 @@ const AISettingsModal = ({ settings, onSave, onClose, theme, isDesktop, desktopA
 
         {/* Content */}
         <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
+          {onOpenConnections && <div className="rounded border border-indigo-500/40 p-3 space-y-2"><h3 className="text-sm font-semibold">Bring your own LLM</h3><p className="text-xs opacity-75">Named local and hosted Chat Completions-compatible connections shared by Assistant, editor AI actions, notes, repair and test-data generation. The provider settings below apply when no custom connection is selected.</p><button onClick={onOpenConnections} className="rounded bg-indigo-600 text-white px-3 py-1.5 text-xs">Models & connections</button></div>}
           {/* Provider Selection */}
           <div>
             <label className={`block text-sm font-semibold mb-3 ${

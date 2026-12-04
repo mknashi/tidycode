@@ -248,7 +248,7 @@ export async function generateTestAction(context, options = {}) {
     return ActionResult.failure('generate-tests', 'No code to generate tests for');
   }
 
-  const language = detectLanguage(content, context.getLanguage());
+  const language = detectLanguage(content, context.language);
   const {
     framework = getBestFramework(language, options.framework),
     testType = 'unit',
@@ -338,7 +338,7 @@ export async function generateTestActionStream(context, onChunk, options = {}) {
     return ActionResult.failure('generate-tests', 'No code to generate tests for');
   }
 
-  const language = detectLanguage(content, context.getLanguage());
+  const language = detectLanguage(content, context.language);
   const {
     framework = getBestFramework(language, options.framework),
     testType = 'unit',

@@ -8,8 +8,9 @@ export function mergeAlignedStructureRows(rows, rowHeight = 0) {
     const existing = byLine.get(slot);
     if (existing) {
       if (label) existing.labels.push(label);
+      if (!row.closing) existing.nodes.push(row.node);
     } else {
-      byLine.set(slot, { ...row, top: row.top - (row.node.isArrayGroup ? rowHeight : 0), labels: label ? [label] : [] });
+      byLine.set(slot, { ...row, top: row.top - (row.node.isArrayGroup ? rowHeight : 0), labels: label ? [label] : [], nodes: row.closing ? [] : [row.node] });
     }
   }
   return [...byLine.values()]

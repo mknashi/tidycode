@@ -298,3 +298,20 @@ For detailed GPG signing documentation, see [Code Signing Scripts README](./code
 - [PDF_TROUBLESHOOTING.md](../PDF_TROUBLESHOOTING.md) - PDF viewer troubleshooting
 - [CODE_SIGNING.md](../docs/CODE_SIGNING.md) - Complete code signing guide (Windows/macOS/Linux)
 - [package.json](../package.json) - All available npm scripts
+
+### AI project-search measurements
+
+Run `npm run benchmark:ai:search` for a JSON report, or
+`npm run benchmark:ai:search -- --output report.json` to save one. The benchmark
+uses only synthetic fixtures and the production bounded local search; it makes
+no model/network requests and reads no user project. The optional output path is
+written directly, so choose a new path to preserve earlier measurements.
+
+The report compares current literal results with an offline path-term ranking
+and one-excerpt-per-file experiment. It includes file-level top-five relevance,
+reciprocal rank, no-answer false positives, search/ranking timing, byte/match
+limits and sampled memory deltas. It does not enable ranking in the app.
+Synthetic relevance and warm Node timing do not establish real-project quality,
+WebView latency, peak memory, or a need for embeddings. See architecture section
+9.15 and `docs/validation/project-search-2026-11-28.json` for the baseline.
+Run `npm run test:ai:search` to check metrics and context contracts.

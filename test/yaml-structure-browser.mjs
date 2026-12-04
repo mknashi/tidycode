@@ -1,0 +1,114 @@
+// Run Vite on 5187 and isolated Chrome with CDP on 9337 before this test.
+import assert from 'node:assert/strict';
+const tab = await (await fetch('http://127.0.0.1:9337/json/new?about:blank', { method: 'PUT' })).json();
+const ws = new WebSocket(tab.webSocketDebuggerUrl);
+await new Promise(resolve => ws.addEventListener('open', resolve, { once: true }));
+let id = 0;
+const pending = new Map();
+ws.addEventListener('message', event => {
+  const message = JSON.parse(event.data);
+  if (message.id) { pending.get(message.id)?.(message); pending.delete(message.id); }
+});
+const send = (method, params = {}) => new Promise((resolve, reject) => {
+  const seq = ++id;
+  pending.set(seq, message => message.error ? reject(new Error(JSON.stringify(message.error))) : resolve(message.result));
+  ws.send(JSON.stringify({ id: seq, method, params }));
+});
+const evaluate = async expression => {
+  const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+  return result.result.value;
+};
+const wait = () => new Promise(resolve => setTimeout(resolve, 300));
+const click = async selector => { assert.ok(await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)return false;el.click();return true;})()`), selector); await wait(); };
+const fill = async (selector, value) => {
+  await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(el instanceof HTMLSelectElement?'change':'input',{bubbles:true}));})()`);
+  await wait();
+};
+const content = () => evaluate("[...document.querySelectorAll('.cm-content .cm-line')].map(el=>el.textContent).join('\\n')");
+const submit = async () => { await evaluate("document.querySelector('[role=dialog] button[type=submit]').click()"); await wait(); };
+const shortcut = async (key, modifiers = 4) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), modifiers }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0), modifiers }); await wait(); };
+const { parseAllDocuments } = await import('yaml');
+const data = async () => parseAllDocuments(await content(), { merge: true }).map(doc => doc.toJS());
+const setField = async (label, value) => {
+  const selector = await evaluate(`(()=>{const label=[...document.querySelectorAll('[role=dialog] label')].find(el=>el.firstChild.textContent===${JSON.stringify(label)});if(!label)throw Error('Missing field: '+${JSON.stringify(label)});const el=label.querySelector('input,select,textarea');el.setAttribute('data-yaml-field','target');return '[data-yaml-field=target]';})()`);
+  await fill(selector, value);
+  await evaluate("document.querySelector('[data-yaml-field=target]').removeAttribute('data-yaml-field')");
+};
+try {
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: 'http://127.0.0.1:5187/' });
+  await new Promise(resolve => setTimeout(resolve, 2500));
+  const source = '# keep header\ndefaults: &defaults\n  enabled: true\nbooks:\n  - title: Private\n    details:\n      edition: 2\ncopy: *defaults\nmessage: |\n  hello\n---\nother: second\n';
+  await evaluate(`localStorage.setItem('notepad-tabs',JSON.stringify([{id:1,title:'structure.yaml',content:${JSON.stringify(source)},isModified:false}]));localStorage.setItem('notepad-active-tab','1');localStorage.setItem('tidycode-structure-layout','aligned');localStorage.setItem('privacy-banner-dismissed','true');localStorage.setItem('tidycode-analytics-consent','denied');`);
+  await send('Page.reload');
+  await new Promise(resolve => setTimeout(resolve, 2200));
+  assert.equal(await evaluate("document.querySelectorAll('[aria-label=\"edit YAML node title\"]').length"), 1);
+  const row = await evaluate("(()=>{const el=document.querySelector('[aria-label=\"edit YAML node title\"]');const r=el.parentElement.parentElement.getBoundingClientRect();return {x:r.x+30,y:r.y+r.height/2}})()");
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1400, y: 900 });
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('[aria-label=\"edit YAML node title\"]').parentElement).opacity"), '0');
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...row });
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('[aria-label=\"edit YAML node title\"]').parentElement).opacity"), '1');
+  const sharedRowSelector = '[aria-label="Choose YAML node on line 5"]';
+  const sharedIds = await evaluate(`[...document.querySelector(${JSON.stringify(sharedRowSelector)}).options].map(option=>option.value)`);
+  await fill(sharedRowSelector, sharedIds[0]);
+  assert.ok(await evaluate("document.querySelector('[aria-label=\"edit YAML node 0\"]') !== null"));
+  await fill(sharedRowSelector, sharedIds.at(-1));
+  await click('[aria-label="edit YAML node title"]');
+  await setField('Value', 'true');
+  await submit();
+  assert.equal((await data())[0].books[0].title, 'true');
+  assert.match(await content(), /# keep header/);
+  assert.match(await content(), /message: \|/);
+  assert.ok(await evaluate("document.activeElement.classList.contains('cm-content')"));
+  assert.match(await evaluate("document.querySelector('button.font-semibold[title]')?.textContent || ''"), /title/);
+  await evaluate("document.querySelector('[aria-label=\"add YAML node books\"]').parentElement.parentElement.querySelector('[aria-label=Collapse]').click()");
+  await wait();
+  await click('[aria-label="add YAML node books"]');
+  const templateId = await evaluate("[...document.querySelectorAll('[role=dialog] label')].find(el=>el.firstChild.textContent==='Nested structure (optional)').querySelector('select').options[1].value");
+  await setField('Nested structure (optional)', templateId);
+  assert.equal(await evaluate("[...document.querySelectorAll('[role=dialog] label')].find(el=>el.firstChild.textContent==='Value type').querySelector('select').value"), 'yaml');
+  await submit();
+  assert.deepEqual((await data())[0].books[1], { title: null, details: { edition: null } });
+  assert.match(await evaluate("document.querySelector('button.font-semibold[title]')?.textContent || ''"), /\[1\]/);
+  await click('[aria-label="add YAML node title"]');
+  await setField('Property name', 'description');
+  await setField('Value type', 'literal');
+  await setField('Value', 'line one\nline two\n');
+  await submit();
+  assert.equal((await data())[0].books[0].description, 'line one\nline two\n');
+  assert.match(await content(), /description: \|/);
+  await click('[aria-label="Add YAML node at document root"]');
+  await setField('Property name', 'extraCopy');
+  await setField('Value type', 'yaml');
+  await setField('Value', '*defaults');
+  await submit();
+  assert.deepEqual((await data())[0].extraCopy, { enabled: true });
+  assert.match(await content(), /&defaults/);
+  assert.match(await content(), /\*defaults/);
+  const beforeInvalidDelete = await content();
+  await click('[aria-label="delete YAML node defaults"]');
+  await submit();
+  assert.match(await evaluate("document.querySelector('[role=alert]')?.textContent || ''"), /alias/i);
+  assert.equal(await content(), beforeInvalidDelete);
+  await click('[role=dialog] button[type=button]');
+  await click('[aria-label="delete YAML node extraCopy"]');
+  await submit();
+  assert.equal(Object.hasOwn((await data())[0], 'extraCopy'), false);
+  await shortcut('z');
+  assert.deepEqual((await data())[0].extraCopy, { enabled: true });
+  await shortcut('z', 12);
+  assert.equal(Object.hasOwn((await data())[0], 'extraCopy'), false);
+  await click('[aria-label="edit YAML node other"]');
+  await setField('Value', 'updated');
+  await submit();
+  assert.deepEqual((await data())[1], { other: 'updated' });
+  assert.match(await evaluate("document.querySelector('button.font-semibold[title]')?.textContent || ''"), /other/);
+  await click('[title="Aligned with the code: click for a compact outline"]');
+  assert.ok(await evaluate("document.querySelector('[data-node-id] [aria-label=\"edit YAML node title\"]') !== null"));
+  assert.equal(await evaluate("document.querySelector('[data-testid=error-panel]')?.textContent || ''"), '');
+  console.log('PASS: YAML hover controls, edit, safe strings, templates, multiline strings, root/child/sibling add, alias safety, delete, selection, focus, undo/redo, multiple documents and compact layout');
+} finally {
+  await send('Page.close');
+  ws.close();
+}

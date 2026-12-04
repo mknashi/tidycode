@@ -1,0 +1,52 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { isDesktop } from '../../utils/platform.js';
+const fresh = () => ({ id: crypto.randomUUID(), name: '', baseUrl: 'http://localhost:11434/v1', model: '', auth: 'none', stream: true, maxOutput: 1024, allowHttp: false, dataHandling: 'external' });
+export default function ModelsConnectionsDialog({ connections, theme, onClose }) {
+  const dialog = useRef(null), operation = useRef(null);
+  const [draft, setDraft] = useState(fresh), [key, setKey] = useState(''), [show, setShow] = useState(false), [message, setMessage] = useState(''), [busy, setBusy] = useState(false), [models, setModels] = useState([]), [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => { const element = dialog.current; element.showModal(); return () => { operation.current?.abort(); element.close(); }; }, []);
+  const dark = theme === 'dark', saved = connections.profiles.find(profile => profile.id === draft.id);
+  const field = `w-full rounded border px-2 py-1.5 text-sm ${dark ? 'bg-gray-800 border-gray-600 text-gray-100' : 'bg-white border-gray-300 text-gray-900'}`;
+  const button = `rounded border px-3 py-1.5 text-xs disabled:opacity-40 ${dark ? 'border-gray-600 hover:bg-gray-700' : 'border-gray-300 hover:bg-gray-100'}`;
+  const update = (name, value) => { setDraft(previous => ({ ...previous, [name]: value })); setMessage(''); if (name === 'baseUrl' || name === 'auth') setModels([]); setConfirmDelete(false); };
+  const choose = profile => { operation.current?.abort(); setDraft({ ...profile }); setKey(''); setMessage(''); setModels([]); setShow(false); setConfirmDelete(false); };
+  const run = async action => {
+    setBusy(true); setMessage(''); const controller = new AbortController(); operation.current = controller;
+    try { await action(controller.signal); }
+    catch (error) { setMessage(error.name === 'AbortError' ? 'Cancelled. Nothing was retried.' : (typeof error === 'string' ? error : error.message)); }
+    finally { setBusy(false); operation.current = null; }
+  };
+  const save = async () => { const profile = await connections.save(draft, key); setDraft({ ...profile }); setKey(''); setMessage('Connection saved. Test it explicitly before using it.'); return profile; };
+  return <dialog ref={dialog} aria-labelledby="models-connections-title" onCancel={event => { event.preventDefault(); onClose(); }} className={`rounded-xl border p-0 w-[720px] max-w-[94vw] max-h-[90vh] backdrop:bg-black/60 ${dark ? 'bg-gray-900 border-gray-700 text-gray-100' : 'bg-white border-gray-300 text-gray-900'}`}>
+    <header className="flex justify-between items-center px-5 py-3 border-b border-gray-600"><h2 id="models-connections-title" className="font-semibold">Models & connections</h2><button onClick={onClose} className={button}>Close</button></header>
+    <div className="p-5 space-y-4 overflow-y-auto max-h-[70vh]">
+      <p className="text-xs opacity-75">Use one selected local or hosted model across Assistant chat, editor AI actions, notes, document repair and test-data generation.</p>
+      {connections.error && <p role="alert" className="text-amber-500 text-sm">{connections.error}</p>}
+      <label className="block text-xs">Saved connections<select aria-label="Saved connections" className={field} value={saved ? draft.id : ''} disabled={busy} onChange={event => choose(connections.profiles.find(profile => profile.id === event.target.value) || fresh())}><option value="">New connection</option>{connections.profiles.map(profile => <option value={profile.id} key={profile.id}>{profile.name}</option>)}</select></label>
+      <div className="flex flex-wrap gap-2">{[['Ollama','http://localhost:11434/v1'],['LM Studio','http://localhost:1234/v1']].map(([name,url]) => <button className={button} key={name} disabled={busy} onClick={() => { choose({ ...fresh(), name, baseUrl: url }); }}>{name} preset</button>)}<button className={button} disabled={busy} onClick={() => choose({ ...fresh(), baseUrl: 'https://your-provider.example/v1', auth: 'bearer' })}>New hosted connection</button></div>
+      <form onSubmit={event => { event.preventDefault(); run(save); }} className="space-y-3">
+        <label className="block text-xs">Connection name<input aria-label="Connection name" className={field} value={draft.name} disabled={busy} maxLength={80} onChange={event => update('name',event.target.value)}/></label>
+        <label className="block text-xs">Chat Completions-compatible base URL<input aria-label="Connection base URL" className={field} value={draft.baseUrl} disabled={busy} onChange={event => { const value = event.target.value; setDraft(previous => ({ ...previous, baseUrl: value, allowHttp: false })); setModels([]); setMessage(''); setKey(''); }}/></label>
+        <p className="text-[11px] opacity-70">Enter the base path, usually ending in /v1, not /chat/completions. A localhost address does not prove inference stays on-device.</p>
+        <div>
+          <label className="text-xs">Authentication<select aria-label="Connection authentication" className={field} value={draft.auth} disabled={busy} onChange={event => update('auth',event.target.value)}><option value="none">None</option><option value="bearer">Bearer API key</option></select></label>
+        </div>
+        {draft.auth === 'bearer' && <label className="block text-xs">{saved ? 'API key (blank keeps an available key for this endpoint)' : 'API key'}<div className="flex gap-1"><input autoComplete="off" aria-label="Connection API key" className={field} type={show ? 'text':'password'} value={key} disabled={busy} onChange={event => setKey(event.target.value)}/><button type="button" aria-label={show ? 'Hide connection API key':'Show connection API key'} className={button} onClick={() => setShow(value => !value)}>{show ? <EyeOff className="w-4 h-4"/>:<Eye className="w-4 h-4"/>}</button></div></label>}
+        <p className="text-[11px] opacity-70">{isDesktop() ? 'Keys are stored in the AI connection OS vault namespace and bound to the reviewed base URL.' : 'Browser keys stay in memory and must be re-entered after reload. Metadata contains no keys.'}</p>
+        <label className="block text-xs">Model ID<input aria-label="Connection model ID" list="connection-models" className={field} value={draft.model} disabled={busy} maxLength={200} onChange={event => update('model',event.target.value)}/><datalist id="connection-models">{models.map(model => <option key={model} value={model}/>)}</datalist></label>
+        <details className="rounded border border-gray-600 p-2"><summary className="cursor-pointer text-xs">Advanced connection settings</summary><div className="space-y-3 pt-3">
+        <label className="flex gap-2 text-xs"><input type="checkbox" checked={draft.allowHttp} disabled={busy} onChange={event => update('allowHttp',event.target.checked)}/>Allow unencrypted remote HTTP for this connection</label>
+          <label className="text-xs">Data handling<select aria-label="Connection data handling" className={field} value={draft.dataHandling} disabled={busy} onChange={event => update('dataHandling',event.target.value)}><option value="external">External or unknown</option><option value="on-device">User-verified on-device inference</option></select></label>
+        <div className="flex flex-wrap gap-3 items-center"><label className="text-xs">Maximum output tokens<input aria-label="Maximum output tokens" type="number" min={1} max={16384} className={field} value={draft.maxOutput} disabled={busy} onChange={event => update('maxOutput',event.target.value)}/></label><label className="text-xs flex gap-2"><input type="checkbox" checked={draft.stream} disabled={busy} onChange={event => update('stream',event.target.checked)}/>Streaming responses</label></div>
+        <label className="block text-xs">Input budget (characters, not tokens)<input aria-label="Connection input budget" type="number" min={1000} max={100000} className={field} value={draft.maxInputChars || 100000} disabled={busy} onChange={event => update('maxInputChars',event.target.value)}/></label>
+        <p className="text-[11px] opacity-70">Desktop networking is direct, with TLS verification always enabled. Custom CA/proxy settings, OAuth, tools and images are not part of this first compatible subset.</p>
+        </div></details>
+        <div className="flex flex-wrap gap-2"><button type="submit" disabled={busy} className={button}>Save connection</button><button type="button" disabled={busy || !saved} className={button} onClick={() => run(async () => { const profile = await save(); connections.select(profile.id); setMessage('Selected for the next AI Assistant message.'); })}>Use connection</button></div>
+      </form>
+      <div className="border-t border-gray-600 pt-3 space-y-2"><p className="text-xs opacity-75">Test and discovery save the fields shown above. Test Connection sends only “Reply with OK.” and may incur a provider charge. Discovery sends GET /models; enter a model manually if unsupported.</p><div className="flex flex-wrap gap-2"><button className={button} disabled={busy || !saved} onClick={() => run(async signal => { const profile = await save(); const result = await connections.test(profile,signal); setMessage(`Connection works. Synthetic reply: ${result.text.slice(0,128)}`); })}>Test connection</button><button className={button} disabled={busy || !saved} onClick={() => run(async signal => { const profile = await save(); const list = await connections.discover(profile,signal); setModels(list); setMessage(`Found ${list.length} models. Choose or enter an ID, then save.`); })}>Discover models</button>{busy && <button className={button} onClick={() => operation.current?.abort()}>Cancel operation</button>}{saved && <button className={button} disabled={busy} onClick={() => setConfirmDelete(true)}>Delete connection</button>}</div></div>
+      {confirmDelete && <div className="text-xs flex flex-wrap items-center gap-2"><span>Remove this connection and its stored key?</span><button className={button} disabled={busy} onClick={() => run(async () => { await connections.remove(draft.id); choose(fresh()); })}>Confirm delete connection</button><button className={button} onClick={() => setConfirmDelete(false)}>Keep connection</button></div>}
+      {message && <p role="status" className="text-sm whitespace-pre-wrap break-words">{message}</p>}
+    </div>
+  </dialog>;
+}

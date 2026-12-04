@@ -1,0 +1,1190 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-29T01:16:08.104Z",
+  "environment": {
+    "node": "v23.6.0",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "iterations": 5,
+  "method": "Synthetic picker File objects; production literal search; one warm-up per query. Experimental path-term ranking with one excerpt per file uses only returned matches. No model, index, network, or user files.",
+  "limitations": "Synthetic relevance labels are file-level, not a user study or semantic retrieval evaluation. Timing is warm Node runtime, not browser/desktop latency. Memory is sampled before/after search plus ranking, excludes fixture/project setup, is GC-sensitive and is not peak or retained index memory. Manual attachment quality is not measured. No production search behavior changes.",
+  "summary": {
+    "baseline": {
+      "meanRecallAt5": 0.6,
+      "meanReciprocalRank": 0.4518292682926829,
+      "meanPrecisionAt5": 0.12
+    },
+    "experimentalRanking": {
+      "meanRecallAt5": 0.75,
+      "meanReciprocalRank": 0.75,
+      "meanPrecisionAt5": 0.15000000000000002
+    }
+  },
+  "cases": [
+    {
+      "scenario": "100-files",
+      "files": 100,
+      "queryId": "noisy-log",
+      "relevant": [
+        "src/network/retry-policy.js"
+      ],
+      "returnedMatches": 82,
+      "bytesScanned": 76172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 0,
+        "reciprocalRank": 0.012195121951219513,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "00-generated.log",
+          "line": 1
+        },
+        {
+          "path": "00-generated.log",
+          "line": 2
+        },
+        {
+          "path": "00-generated.log",
+          "line": 3
+        },
+        {
+          "path": "00-generated.log",
+          "line": 4
+        },
+        {
+          "path": "00-generated.log",
+          "line": 5
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/network/retry-policy.js",
+          "line": 2
+        },
+        {
+          "path": "00-generated.log",
+          "line": 1
+        },
+        {
+          "path": "docs/overview.md",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 1.137875000000001,
+        "p95": 1.9076670000000036
+      },
+      "rankingLatencyMs": {
+        "p50": 0.026416999999995028,
+        "p95": 0.7727919999999955
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 799416,
+        "maxObservedRssDeltaBytes": 1146880
+      }
+    },
+    {
+      "scenario": "100-files",
+      "files": 100,
+      "queryId": "timeout",
+      "relevant": [
+        "src/network/timeout.js"
+      ],
+      "returnedMatches": 2,
+      "bytesScanned": 76172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 0.5,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "docs/overview.md",
+          "line": 2
+        },
+        {
+          "path": "src/network/timeout.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/network/timeout.js",
+          "line": 1
+        },
+        {
+          "path": "docs/overview.md",
+          "line": 2
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 0.8294170000000065,
+        "p95": 0.9802080000000046
+      },
+      "rankingLatencyMs": {
+        "p50": 0.008209000000007904,
+        "p95": 0.013041999999998666
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 711584,
+        "maxObservedRssDeltaBytes": 196608
+      }
+    },
+    {
+      "scenario": "100-files",
+      "files": 100,
+      "queryId": "cache",
+      "relevant": [
+        "src/cache/invalidation.js"
+      ],
+      "returnedMatches": 2,
+      "bytesScanned": 76172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 0.5,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "docs/overview.md",
+          "line": 3
+        },
+        {
+          "path": "src/cache/invalidation.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/cache/invalidation.js",
+          "line": 1
+        },
+        {
+          "path": "docs/overview.md",
+          "line": 3
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 0.7260840000000002,
+        "p95": 0.9097500000000025
+      },
+      "rankingLatencyMs": {
+        "p50": 0.0036670000000071923,
+        "p95": 0.008041999999989002
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 708784,
+        "maxObservedRssDeltaBytes": 49152
+      }
+    },
+    {
+      "scenario": "100-files",
+      "files": 100,
+      "queryId": "session",
+      "relevant": [
+        "src/auth/session.js"
+      ],
+      "returnedMatches": 1,
+      "bytesScanned": 76172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "src/auth/session.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/auth/session.js",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 0.6723750000000024,
+        "p95": 0.815415999999999
+      },
+      "rankingLatencyMs": {
+        "p50": 0.0018749999999982947,
+        "p95": 0.006084000000001311
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 709216,
+        "maxObservedRssDeltaBytes": 524288
+      }
+    },
+    {
+      "scenario": "100-files",
+      "files": 100,
+      "queryId": "theme",
+      "relevant": [
+        "src/ui/theme.js"
+      ],
+      "returnedMatches": 1,
+      "bytesScanned": 76172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "src/ui/theme.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/ui/theme.js",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 0.634167000000005,
+        "p95": 0.8760829999999942
+      },
+      "rankingLatencyMs": {
+        "p50": 0.001958999999999378,
+        "p95": 0.0038330000000001974
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 706936,
+        "maxObservedRssDeltaBytes": 0
+      }
+    },
+    {
+      "scenario": "100-files",
+      "files": 100,
+      "queryId": "semantic-gap",
+      "relevant": [
+        "src/auth/session.js"
+      ],
+      "returnedMatches": 0,
+      "bytesScanned": 76172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "baselineTop5": [],
+      "rankedTop5": [],
+      "searchLatencyMs": {
+        "p50": 0.7299579999999963,
+        "p95": 0.8356249999999932
+      },
+      "rankingLatencyMs": {
+        "p50": 0.001333000000002471,
+        "p95": 0.005375000000000796
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 702808,
+        "maxObservedRssDeltaBytes": 16384
+      }
+    },
+    {
+      "scenario": "100-files",
+      "files": 100,
+      "queryId": "no-answer",
+      "relevant": [],
+      "returnedMatches": 0,
+      "bytesScanned": 76172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": null,
+        "reciprocalRank": null,
+        "precisionAt5": null,
+        "falsePositive": false
+      },
+      "experimentalRanking": {
+        "recallAt5": null,
+        "reciprocalRank": null,
+        "precisionAt5": null,
+        "falsePositive": false
+      },
+      "baselineTop5": [],
+      "rankedTop5": [],
+      "searchLatencyMs": {
+        "p50": 0.6225000000000023,
+        "p95": 0.9098749999999995
+      },
+      "rankingLatencyMs": {
+        "p50": 0.0008330000000000837,
+        "p95": 0.0030000000000001137
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 702624,
+        "maxObservedRssDeltaBytes": 0
+      }
+    },
+    {
+      "scenario": "1000-files",
+      "files": 1000,
+      "queryId": "noisy-log",
+      "relevant": [
+        "src/network/retry-policy.js"
+      ],
+      "returnedMatches": 82,
+      "bytesScanned": 832172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 0,
+        "reciprocalRank": 0.012195121951219513,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "00-generated.log",
+          "line": 1
+        },
+        {
+          "path": "00-generated.log",
+          "line": 2
+        },
+        {
+          "path": "00-generated.log",
+          "line": 3
+        },
+        {
+          "path": "00-generated.log",
+          "line": 4
+        },
+        {
+          "path": "00-generated.log",
+          "line": 5
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/network/retry-policy.js",
+          "line": 2
+        },
+        {
+          "path": "00-generated.log",
+          "line": 1
+        },
+        {
+          "path": "docs/overview.md",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 8.878208,
+        "p95": 9.704332999999991
+      },
+      "rankingLatencyMs": {
+        "p50": 0.030667000000022426,
+        "p95": 0.04000000000000625
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 3190064,
+        "maxObservedRssDeltaBytes": 5095424
+      }
+    },
+    {
+      "scenario": "1000-files",
+      "files": 1000,
+      "queryId": "timeout",
+      "relevant": [
+        "src/network/timeout.js"
+      ],
+      "returnedMatches": 2,
+      "bytesScanned": 832172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 0.5,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "docs/overview.md",
+          "line": 2
+        },
+        {
+          "path": "src/network/timeout.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/network/timeout.js",
+          "line": 1
+        },
+        {
+          "path": "docs/overview.md",
+          "line": 2
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 8.081875000000025,
+        "p95": 8.39904199999998
+      },
+      "rankingLatencyMs": {
+        "p50": 0.004082999999980075,
+        "p95": 0.012250000000022965
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 3105200,
+        "maxObservedRssDeltaBytes": 16384
+      }
+    },
+    {
+      "scenario": "1000-files",
+      "files": 1000,
+      "queryId": "cache",
+      "relevant": [
+        "src/cache/invalidation.js"
+      ],
+      "returnedMatches": 2,
+      "bytesScanned": 832172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 0.5,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "docs/overview.md",
+          "line": 3
+        },
+        {
+          "path": "src/cache/invalidation.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/cache/invalidation.js",
+          "line": 1
+        },
+        {
+          "path": "docs/overview.md",
+          "line": 3
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 7.567082999999997,
+        "p95": 7.720624999999984
+      },
+      "rankingLatencyMs": {
+        "p50": 0.011124999999992724,
+        "p95": 0.015458999999992784
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 3108104,
+        "maxObservedRssDeltaBytes": 0
+      }
+    },
+    {
+      "scenario": "1000-files",
+      "files": 1000,
+      "queryId": "session",
+      "relevant": [
+        "src/auth/session.js"
+      ],
+      "returnedMatches": 1,
+      "bytesScanned": 832172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "src/auth/session.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/auth/session.js",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 7.776707999999985,
+        "p95": 8.453917000000018
+      },
+      "rankingLatencyMs": {
+        "p50": 0.010249999999984993,
+        "p95": 0.03504100000003518
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 3135312,
+        "maxObservedRssDeltaBytes": 16384
+      }
+    },
+    {
+      "scenario": "1000-files",
+      "files": 1000,
+      "queryId": "theme",
+      "relevant": [
+        "src/ui/theme.js"
+      ],
+      "returnedMatches": 1,
+      "bytesScanned": 832172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "src/ui/theme.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/ui/theme.js",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 7.884583999999961,
+        "p95": 8.27475000000004
+      },
+      "rankingLatencyMs": {
+        "p50": 0.00983400000001211,
+        "p95": 0.03491700000000719
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 3105416,
+        "maxObservedRssDeltaBytes": 32768
+      }
+    },
+    {
+      "scenario": "1000-files",
+      "files": 1000,
+      "queryId": "semantic-gap",
+      "relevant": [
+        "src/auth/session.js"
+      ],
+      "returnedMatches": 0,
+      "bytesScanned": 832172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "baselineTop5": [],
+      "rankedTop5": [],
+      "searchLatencyMs": {
+        "p50": 8.479291999999987,
+        "p95": 8.85833299999996
+      },
+      "rankingLatencyMs": {
+        "p50": 0.005291999999997188,
+        "p95": 0.006957999999997355
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 3102200,
+        "maxObservedRssDeltaBytes": 0
+      }
+    },
+    {
+      "scenario": "1000-files",
+      "files": 1000,
+      "queryId": "no-answer",
+      "relevant": [],
+      "returnedMatches": 0,
+      "bytesScanned": 832172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": null,
+        "reciprocalRank": null,
+        "precisionAt5": null,
+        "falsePositive": false
+      },
+      "experimentalRanking": {
+        "recallAt5": null,
+        "reciprocalRank": null,
+        "precisionAt5": null,
+        "falsePositive": false
+      },
+      "baselineTop5": [],
+      "rankedTop5": [],
+      "searchLatencyMs": {
+        "p50": 7.188957999999957,
+        "p95": 7.870875000000012
+      },
+      "rankingLatencyMs": {
+        "p50": 0.004916000000037002,
+        "p95": 0.005792000000042208
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 3102632,
+        "maxObservedRssDeltaBytes": 16384
+      }
+    },
+    {
+      "scenario": "1900-files",
+      "files": 1900,
+      "queryId": "noisy-log",
+      "relevant": [
+        "src/network/retry-policy.js"
+      ],
+      "returnedMatches": 82,
+      "bytesScanned": 1588172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 0,
+        "reciprocalRank": 0.012195121951219513,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "00-generated.log",
+          "line": 1
+        },
+        {
+          "path": "00-generated.log",
+          "line": 2
+        },
+        {
+          "path": "00-generated.log",
+          "line": 3
+        },
+        {
+          "path": "00-generated.log",
+          "line": 4
+        },
+        {
+          "path": "00-generated.log",
+          "line": 5
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/network/retry-policy.js",
+          "line": 2
+        },
+        {
+          "path": "00-generated.log",
+          "line": 1
+        },
+        {
+          "path": "docs/overview.md",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 15.437208999999939,
+        "p95": 15.850459
+      },
+      "rankingLatencyMs": {
+        "p50": 0.02329200000002629,
+        "p95": 0.0544999999999618
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 1329824,
+        "maxObservedRssDeltaBytes": 262144
+      }
+    },
+    {
+      "scenario": "1900-files",
+      "files": 1900,
+      "queryId": "timeout",
+      "relevant": [
+        "src/network/timeout.js"
+      ],
+      "returnedMatches": 2,
+      "bytesScanned": 1588172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 0.5,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "docs/overview.md",
+          "line": 2
+        },
+        {
+          "path": "src/network/timeout.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/network/timeout.js",
+          "line": 1
+        },
+        {
+          "path": "docs/overview.md",
+          "line": 2
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 15.25929199999996,
+        "p95": 15.448958999999945
+      },
+      "rankingLatencyMs": {
+        "p50": 0.010750000000030013,
+        "p95": 0.013291999999978543
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 1288576,
+        "maxObservedRssDeltaBytes": 32768
+      }
+    },
+    {
+      "scenario": "1900-files",
+      "files": 1900,
+      "queryId": "cache",
+      "relevant": [
+        "src/cache/invalidation.js"
+      ],
+      "returnedMatches": 2,
+      "bytesScanned": 1588172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 0.5,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "docs/overview.md",
+          "line": 3
+        },
+        {
+          "path": "src/cache/invalidation.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/cache/invalidation.js",
+          "line": 1
+        },
+        {
+          "path": "docs/overview.md",
+          "line": 3
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 14.695625000000064,
+        "p95": 15.114958000000001
+      },
+      "rankingLatencyMs": {
+        "p50": 0.009500000000002728,
+        "p95": 0.011958000000049651
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 1326176,
+        "maxObservedRssDeltaBytes": 0
+      }
+    },
+    {
+      "scenario": "1900-files",
+      "files": 1900,
+      "queryId": "session",
+      "relevant": [
+        "src/auth/session.js"
+      ],
+      "returnedMatches": 1,
+      "bytesScanned": 1588172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "src/auth/session.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/auth/session.js",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 15.242582999999968,
+        "p95": 17.618832999999995
+      },
+      "rankingLatencyMs": {
+        "p50": 0.008707999999955973,
+        "p95": 0.0196250000000191
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 1345872,
+        "maxObservedRssDeltaBytes": 32768
+      }
+    },
+    {
+      "scenario": "1900-files",
+      "files": 1900,
+      "queryId": "theme",
+      "relevant": [
+        "src/ui/theme.js"
+      ],
+      "returnedMatches": 1,
+      "bytesScanned": 1588172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 1,
+        "reciprocalRank": 1,
+        "precisionAt5": 0.2,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "src/ui/theme.js",
+          "line": 1
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "src/ui/theme.js",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 14.95916699999998,
+        "p95": 15.658625000000029
+      },
+      "rankingLatencyMs": {
+        "p50": 0.008874999999989086,
+        "p95": 0.00987499999996544
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 1258616,
+        "maxObservedRssDeltaBytes": 16384
+      }
+    },
+    {
+      "scenario": "1900-files",
+      "files": 1900,
+      "queryId": "semantic-gap",
+      "relevant": [
+        "src/auth/session.js"
+      ],
+      "returnedMatches": 0,
+      "bytesScanned": 1588172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "baselineTop5": [],
+      "rankedTop5": [],
+      "searchLatencyMs": {
+        "p50": 15.332125000000019,
+        "p95": 15.402417000000014
+      },
+      "rankingLatencyMs": {
+        "p50": 0.005208000000038737,
+        "p95": 0.006624999999985448
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 1285496,
+        "maxObservedRssDeltaBytes": 0
+      }
+    },
+    {
+      "scenario": "1900-files",
+      "files": 1900,
+      "queryId": "no-answer",
+      "relevant": [],
+      "returnedMatches": 0,
+      "bytesScanned": 1588172,
+      "skipped": 5,
+      "limited": false,
+      "baseline": {
+        "recallAt5": null,
+        "reciprocalRank": null,
+        "precisionAt5": null,
+        "falsePositive": false
+      },
+      "experimentalRanking": {
+        "recallAt5": null,
+        "reciprocalRank": null,
+        "precisionAt5": null,
+        "falsePositive": false
+      },
+      "baselineTop5": [],
+      "rankedTop5": [],
+      "searchLatencyMs": {
+        "p50": 13.994166999999834,
+        "p95": 14.218416000000161
+      },
+      "rankingLatencyMs": {
+        "p50": 0.005541999999877589,
+        "p95": 0.010082999999895037
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 1257280,
+        "maxObservedRssDeltaBytes": 16384
+      }
+    },
+    {
+      "scenario": "matches-limit",
+      "files": 2,
+      "queryId": "matches-limit",
+      "relevant": [
+        "zz/retry-policy.js"
+      ],
+      "returnedMatches": 100,
+      "bytesScanned": 1313,
+      "skipped": 0,
+      "limited": true,
+      "baseline": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "baselineTop5": [
+        {
+          "path": "a.log",
+          "line": 1
+        },
+        {
+          "path": "a.log",
+          "line": 2
+        },
+        {
+          "path": "a.log",
+          "line": 3
+        },
+        {
+          "path": "a.log",
+          "line": 4
+        },
+        {
+          "path": "a.log",
+          "line": 5
+        }
+      ],
+      "rankedTop5": [
+        {
+          "path": "a.log",
+          "line": 1
+        }
+      ],
+      "searchLatencyMs": {
+        "p50": 0.019333000000187894,
+        "p95": 0.03241700000012315
+      },
+      "rankingLatencyMs": {
+        "p50": 0.013290999999981068,
+        "p95": 0.01650000000017826
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 46800,
+        "maxObservedRssDeltaBytes": 16384
+      }
+    },
+    {
+      "scenario": "bytes-limit",
+      "files": 24,
+      "queryId": "bytes-limit",
+      "relevant": [
+        "zz/retry-policy.js"
+      ],
+      "returnedMatches": 0,
+      "bytesScanned": 5000000,
+      "skipped": 0,
+      "limited": true,
+      "baseline": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "experimentalRanking": {
+        "recallAt5": 0,
+        "reciprocalRank": 0,
+        "precisionAt5": 0,
+        "falsePositive": null
+      },
+      "baselineTop5": [],
+      "rankedTop5": [],
+      "searchLatencyMs": {
+        "p50": 8.259124999999813,
+        "p95": 10.301000000000158
+      },
+      "rankingLatencyMs": {
+        "p50": 0.005083000000013271,
+        "p95": 0.011333000000149696
+      },
+      "memory": {
+        "maxObservedHeapDeltaBytes": 2010136,
+        "maxObservedRssDeltaBytes": 6356992
+      }
+    }
+  ]
+}

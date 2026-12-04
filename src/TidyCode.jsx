@@ -1,3 +1,22 @@
+import TOMLNodeDialog from './components/TOMLNodeDialog';
+import { editableTOMLStructure, applyTOMLNodeEdit } from './utils/tomlStructureEditing';
+import YAMLNodeDialog from './components/YAMLNodeDialog';
+import { editableYAMLStructure, applyYAMLNodeEdit } from './utils/yamlStructureEditing';
+import XMLNodeDialog from './components/XMLNodeDialog';
+import { editableXMLStructure, applyXMLNodeEdit } from './utils/xmlStructureEditing';
+import JSONNodeDialog from './components/JSONNodeDialog';
+import { editableJSONStructure, jsonNodeChange, changedJSONNode } from './utils/jsonStructureEditing';
+import AssistantIcon from './components/ai-assistant/AssistantIcon';
+import SkillsLibraryDialog from './components/ai-assistant/SkillsLibraryDialog';
+import { useInstructionSkills } from './hooks/useInstructionSkills';
+import { skillCharacters } from './services/skills/packages';
+import ProjectContextDialog from './components/ai-assistant/ProjectContextDialog';
+import { createAIExecution } from './services/ai/connections/execution';
+import { useLLMConnections } from './hooks/useLLMConnections';
+import ModelsConnectionsDialog from './components/ai-assistant/ModelsConnectionsDialog';
+import AssistantEditorToolbar from './components/ai-assistant/AssistantEditorToolbar';
+import AssistantChangeReview from './components/ai-assistant/AssistantChangeReview';
+import AIAssistantWorkspace from './components/ai-assistant/AIAssistantWorkspace';
 import NewFileDialog from './components/NewFileDialog';
 import { detectConfigurationLanguage } from './utils/configLanguageDetection';
 import { mergeAlignedStructureRows } from './utils/alignedStructureRows';
@@ -24,13 +43,13 @@ import { getEditorTypography } from './utils/editorTypography';
 import { repairWithRules, repairWithNano, repairWithProvider, repairOffers, repairPreference } from './services/ai/documentRepair.js';
 import PrivateAIStatus from './components/PrivateAIStatus.jsx';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { X, Plus, Minus, Save, Upload, ChevronLeft, ChevronRight, Search, Replace, Code2, StickyNote, CheckSquare, ChevronsLeft, ChevronsRight, GripVertical, Bold, Italic, Underline, Sun, Moon, Settings, ChevronDown, ChevronUp, Info, FileText, Braces, FileCode, Folder, FolderOpen, FolderPlus, Edit2, Trash2, Image as ImageIcon, Sparkles, Loader2, Maximize2, Minimize2, PanelLeft, Check, XCircle, CaseSensitive, GitCompare, Layers, Terminal, HelpCircle, ArrowRightLeft, MessageSquare, Columns, Pin, Archive as ArchiveIcon, LogIn, LogOut, CloudOff, Cloud, MessageCircle, AlignJustify, FileDown, Printer, Network } from 'lucide-react';
+import { X, Plus, Minus, Save, Upload, ChevronLeft, ChevronRight, Search, Replace, Code2, StickyNote, CheckSquare, ChevronsLeft, ChevronsRight, GripVertical, Bold, Italic, Underline, Sun, Moon, Settings, ChevronDown, ChevronUp, Info, FileText, Braces, FileCode, Folder, FolderOpen, FolderPlus, Edit2, Trash2, Image as ImageIcon, Sparkles, Loader2, Maximize2, Minimize2, PanelLeft, Check, XCircle, CaseSensitive, GitCompare, Layers, Terminal, HelpCircle, ArrowRightLeft, Columns, Pin, Archive as ArchiveIcon, LogIn, LogOut, CloudOff, Cloud, MessageCircle, AlignJustify, FileDown, Printer, Network } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useAuth } from './hooks/useAuth';
 import { useNotesSync } from './hooks/useNotesSync';
 import { useTasksSync } from './hooks/useTasksSync';
 import { AuthModal } from './components/AuthModal';
-import { renderMarkdown, sanitizeHtml } from './utils/markdown';
+import { renderMarkdown, sanitizeHtml, sanitizeAIHtml } from './utils/markdown';
 import { generateJsonSchema } from './utils/jsonSchema';
 import Prism from 'prismjs';
 import 'prismjs/themes/prism-tomorrow.css';
@@ -1144,8 +1163,10 @@ const getLineHeight = (size) => {
   return lineHeightMap[size] || 'leading-snug';
 };
 
-const RichTextEditor = ({ value, onChange, aiService, aiSettings, notify }) => {
+const RichTextEditor = ({ value, onChange, aiService, aiSettings, notify, aiExecution }) => {
   const editorRef = useRef(null);
+  const noteAIAbort = useRef(null);
+  useEffect(() => () => noteAIAbort.current?.abort(), []);
   const [isAIProcessing, setIsAIProcessing] = useState(false);
   const [showAIMenu, setShowAIMenu] = useState(false);
   const [aiSuggestion, setAISuggestion] = useState(null);
@@ -1187,44 +1208,20 @@ const RichTextEditor = ({ value, onChange, aiService, aiSettings, notify }) => {
     onChange(linkified);
   };
 
-  const formatAIResponse = (text) => {
-    // Check if the text contains markdown formatting
-    const hasMarkdown = /[#*_`\[\]]/g.test(text) || /^[-*+]\s/m.test(text) || /^\d+\.\s/m.test(text);
-
-    if (hasMarkdown) {
-      // Text appears to be markdown, parse it
-      try {
-        const html = renderMarkdown(text, { breaks: true });
-        return html;
-      } catch (e) {
-        console.error('Error parsing markdown:', e);
-        // Fall through to plain text formatting
-      }
-    }
-
-    // Format as plain text for better readability
-    let formatted = text.replace(/([.!?])\s*/g, '$1 ');
-
-    // Handle line breaks and paragraphs
-    formatted = formatted.split('\n').map(line => line.trim()).filter(line => line).join('\n\n');
-
-    // Remove excessive spacing
-    formatted = formatted.replace(/\s{3,}/g, '  ');
-
-    return formatted;
-  };
+  const formatAIResponse = text => sanitizeAIHtml(renderMarkdown(text, { breaks: true }));
 
   const handleAITransform =async (action) => {
     if (!editorRef.current) return;
-    if (!aiService) {
+    if (!aiService && !aiExecution?.isCustom) {
       notifyUser('AI service not initialized. Please configure an AI provider in AI Settings.', 'error');
       return;
     }
-    if (!aiSettings?.provider || ['tinyllm', 'none'].includes(aiSettings.provider)) {
+    if (!aiExecution?.isCustom && (!aiSettings?.provider || ['tinyllm', 'none'].includes(aiSettings.provider))) {
       notifyUser('Text transformation requires a cloud AI provider. Please select one in AI Settings.', 'error');
       return;
     }
 
+    const controller = new AbortController(); noteAIAbort.current = controller;
     setIsAIProcessing(true);
     setShowAIMenu(false);
 
@@ -1240,7 +1237,8 @@ const RichTextEditor = ({ value, onChange, aiService, aiSettings, notify }) => {
       // Store original content
       setOriginalContent(textContent);
 
-      const transformed = await aiService.transformText(textContent, action, aiSettings);
+      const transformed = await aiExecution.transformText(textContent, action, aiSettings, { signal: controller.signal });
+      if (controller.signal.aborted) return;
 
       // Format the AI response
       const formatted = formatAIResponse(transformed);
@@ -1251,13 +1249,15 @@ const RichTextEditor = ({ value, onChange, aiService, aiSettings, notify }) => {
       console.error('AI transformation error:', error);
       notifyUser(`AI transformation failed: ${error.message}`, 'error');
     } finally {
-      setIsAIProcessing(false);
+      if (noteAIAbort.current === controller) { setIsAIProcessing(false); noteAIAbort.current = null; }
     }
   };
 
   const handleAcceptSuggestion = () => {
     if (!editorRef.current || !aiSuggestion) return;
 
+    const currentText = editorRef.current.innerText || editorRef.current.textContent || '';
+    if (currentText !== originalContent) { notifyUser('The note changed. Generate a new suggestion before applying.', 'warn'); return; }
     // Update editor with the AI suggestion
     // Check if it's HTML (markdown rendered) or plain text
     if (aiSuggestion.startsWith('<')) {
@@ -1274,13 +1274,6 @@ const RichTextEditor = ({ value, onChange, aiService, aiSettings, notify }) => {
   };
 
   const handleRejectSuggestion = () => {
-    // Restore original content
-    if (editorRef.current && originalContent) {
-      editorRef.current.innerText = originalContent;
-      onChange(originalContent);
-    }
-
-    // Clear suggestion
     setAISuggestion(null);
     setOriginalContent('');
   };
@@ -1293,8 +1286,10 @@ const RichTextEditor = ({ value, onChange, aiService, aiSettings, notify }) => {
           <button type="button" onClick={() => exec('italic')} className="p-1 hover:text-white" title="Italic"><Italic className="w-4 h-4" /></button>
           <button type="button" onClick={() => exec('underline')} className="p-1 hover:text-white" title="Underline"><Underline className="w-4 h-4" /></button>
         </div>
-        {aiService && !['tinyllm', 'none'].includes(aiSettings?.provider) && (
+        {isAIProcessing && <button title="Stop note AI" onClick={() => { noteAIAbort.current?.abort(); setIsAIProcessing(false); }} className="text-xs px-2">{aiExecution?.isCustom ? 'Stop' : 'Dismiss'}</button>}
+        {(aiExecution?.isCustom || (aiService && !['tinyllm', 'none'].includes(aiSettings?.provider))) && (
           <div className="relative">
+            <span className="text-[10px] mr-1">{aiExecution?.isCustom ? aiExecution.label : 'Existing AI connection'}</span>
             <button
               type="button"
               onClick={() => setShowAIMenu(!showAIMenu)}
@@ -1422,6 +1417,8 @@ const TidyCode = () => {
   const [tabSearchResults, setTabSearchResults] = useState({});
   const [tabShowSearchResults, setTabShowSearchResults] = useState({});
   const [tabErrorMessages, setTabErrorMessages] = useState({});
+  const [structureNodeTarget, setStructureNodeTarget] = useState(null);
+  const [structureRowTargets, setStructureRowTargets] = useState({});
   const [structureCollapsed, setStructureCollapsed] = useState({});
   const requestEditorFocus = useCallback((tabId) => {
     if (tabId == null) return;
@@ -1459,6 +1456,8 @@ const TidyCode = () => {
   );
   const [forceShowStructureTabs, setForceShowStructureTabs] = useState(new Set());
   const [graphViewOpen, setGraphViewOpen] = useState(false);
+  const [assistantStructureVisible, setAssistantStructureVisible] = useState(false);
+  const [assistantGraphVisible, setAssistantGraphVisible] = useState(false);
   // Split pane state: [{id, tabId}]. Primary pane uses activeTabId as always.
   const [splitPanes, setSplitPanes] = useState([]);
   const [activePaneId, setActivePaneId] = useState('primary');
@@ -1472,7 +1471,17 @@ const TidyCode = () => {
   const aiDropdownRef = useRef(null);
   const [infoPanelHeight, setInfoPanelHeight] = useState(150);
   const infoPanelResizing = useRef(false);
-  const [currentPanel, setCurrentPanel] = useState(() => new URLSearchParams(window.location.search).get('tool') === 'api' ? 'api' : 'dev');
+  const [currentPanel, setCurrentPanel] = useState(() => { const tool = new URLSearchParams(window.location.search).get('tool'); return ['api', 'assistant'].includes(tool) ? tool : 'dev'; });
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (['api', 'assistant'].includes(currentPanel)) url.searchParams.set('tool', currentPanel);
+    else url.searchParams.delete('tool');
+    window.history.replaceState(window.history.state, '', url);
+  }, [currentPanel]);
+  const [assistantDraft, setAssistantDraft] = useState('');
+  const [assistantImages, setAssistantImages] = useState([]);
+  const [assistantDraftOpened, setAssistantDraftOpened] = useState(0);
+  const [assistantReview, setAssistantReview] = useState(null);
   const apiClient = useApiClient();
   const httpBindingsRef = useRef(new Map());
   const [httpBindingRevision,setHttpBindingRevision]=useState(0);
@@ -1510,6 +1519,8 @@ const TidyCode = () => {
   const [quickNoteTitle, setQuickNoteTitle] = useState('');
   const [quickNoteImages, setQuickNoteImages] = useState([]);
   const [isQuickNoteAIProcessing, setIsQuickNoteAIProcessing] = useState(false);
+  const quickNoteAIAbort = useRef(null);
+  useEffect(() => () => quickNoteAIAbort.current?.abort(), []);
   const [showQuickNoteAIMenu, setShowQuickNoteAIMenu] = useState(false);
   const [quickNoteAISuggestion, setQuickNoteAISuggestion] = useState(null);
   const [quickNoteOriginalText, setQuickNoteOriginalText] = useState('');
@@ -1598,6 +1609,8 @@ const TidyCode = () => {
     progress: null
   });
   const repairBusyRef = useRef(false);
+  const repairAbortRef = useRef(null);
+  useEffect(() => () => repairAbortRef.current?.abort(), []);
   const [showAISettings, setShowAISettings] = useState(false);
   const [showOllamaSetup, setShowOllamaSetup] = useState(false);
   const [showDiffViewer, setShowDiffViewer] = useState(false);
@@ -1620,6 +1633,9 @@ const TidyCode = () => {
     console.log('[Panel Init] File System Browser should show:', value);
     return value;
   });
+  const [assistantPanelsVisible, setAssistantPanelsVisible] = useState(false);
+  const visibleTabsExplorer = currentPanel === 'assistant' ? assistantPanelsVisible : showTabsExplorer;
+  const visibleFileSystemBrowser = currentPanel === 'assistant' ? assistantPanelsVisible : showFileSystemBrowser;
   const [fileSystemBrowserRootPath, setFileSystemBrowserRootPath] = useState('');
   const [fileSystemBrowserSelectedFile, setFileSystemBrowserSelectedFile] = useState('');
   // Ref to suppress FileSystemBrowser scroll when selection comes from TabsExplorer
@@ -1669,8 +1685,17 @@ const TidyCode = () => {
   // AI Service instance (platform-aware)
   const [aiService, setAIService] = useState(null);
 
+  const llmConnections = useLLMConnections();
+  const skillsLibrary = useInstructionSkills();
+  const [showSkillsLibrary, setShowSkillsLibrary] = useState(false);
+  const [showConnections, setShowConnections] = useState(false);
+  const [projectContext, setProjectContext] = useState(null);
+  const [showProjectContext, setShowProjectContext] = useState(false);
+  const aiExecution = useMemo(() => createAIExecution(llmConnections, aiService), [llmConnections, aiService]);
+
   // AI Actions hook - Phase 3 UI integration
   const aiActions = useAIActions({
+    execution: aiExecution,
     aiSettings,
     tabs,
     activeTabId,
@@ -1681,6 +1706,8 @@ const TidyCode = () => {
   });
 
   const aiChat = useAIChat({
+    connections: llmConnections,
+    skillsLibrary,
     aiSettings,
     activeTab: tabs?.find(t => t.id === activeTabId) || null,
     selectedText: aiActions.selectedText,
@@ -1689,6 +1716,12 @@ const TidyCode = () => {
     setTabs,
     setActiveTabId,
     nextIdRef,
+    getEditorContext: () => {
+      const tab = tabs.find(item => item.id === activeTabId);
+      const view = codeMirrorRef.current?.getView?.();
+      const selection = view?.state.selection.main;
+      return { tab: tab && { ...tab, content: view?.state.doc.toString() ?? tab.content }, selectedText: selection ? view.state.sliceDoc(selection.from, selection.to) : '' };
+    },
   });
 
   // Model selector helpers for AI Chat
@@ -1788,11 +1821,8 @@ const TidyCode = () => {
   const braceMatchCacheRef = useRef({ contentHash: null, pos: null, result: null });
   const braceMatchThrottleRef = useRef(null);
   const structureRef = useRef(null);
-  const structureHeaderRef = useRef(null);
   // Tabs whose content has been JSON, so the tree survives invalid states while typing
   const jsonStructureTabsRef = useRef(new Set());
-  // True while the pointer is over the strip where the structure header floats
-  const [structureHeaderHover, setStructureHeaderHover] = useState(false);
   // 'aligned': rows sit beside their lines, closing brackets included. 'compact': an outline.
   const [structureLayout, setStructureLayout] = useState(() => {
     try {
@@ -5326,6 +5356,7 @@ const TidyCode = () => {
     if (!snapshot) return;
     if (providerId && repairPreference(aiSettings) !== 'offer') return;
     repairBusyRef.current = true;
+    const controller = new AbortController(); repairAbortRef.current = controller;
     const localRules = !providerId && ['JSON', 'XML'].includes(snapshot.details.type);
     setAIFixState({ isLoading: true, fixedContent: null, originalContent: snapshot.content,
       request: snapshot, showDiff: false, error: null, rulesFailed: false,
@@ -5333,32 +5364,44 @@ const TidyCode = () => {
       progress: { text: localRules ? 'Trying local rules…' : 'Requesting a repair…' } });
     let repairSource = localRules ? 'rules' : providerId || aiSettings.provider;
     try {
-      const onProgress = progress => setAIFixState(prev => ({ ...prev, progress }));
+      const onProgress = progress => { if (!controller.signal.aborted) setAIFixState(prev => ({ ...prev, progress })); };
       let fixedContent;
       if (localRules) {
         try { fixedContent = await repairWithRules(snapshot.content, snapshot.details); }
         catch (rulesError) {
-          if (isDesktop() || snapshot.details.type !== 'JSON' || aiSettings.provider !== 'chrome-nano' || repairPreference(aiSettings) === 'stop') throw rulesError;
+          if (aiExecution.isCustom || isDesktop() || snapshot.details.type !== 'JSON' || aiSettings.provider !== 'chrome-nano' || repairPreference(aiSettings) === 'stop') throw rulesError;
           repairSource = 'chrome-nano';
           setAIFixState(prev => ({ ...prev, source: repairSource, progress: { text: 'Local rules could not repair this JSON. Trying Private AI (experimental)…' } }));
           fixedContent = await repairWithNano(snapshot.content, snapshot.details, aiSettings);
         }
+      } else if (providerId === 'custom') {
+        if (repairPreference(aiSettings) === 'stop') throw new Error('AI repair is disabled. Only local rules will be used.');
+        const dispatcher = aiExecution.capture(); repairSource = dispatcher.metadata.providerName;
+        fixedContent = await dispatcher.repair(snapshot.content, snapshot.details.type, { onProgress, signal: controller.signal });
+        if (!formatService.validate(fixedContent, snapshot.details.type.toLowerCase()).valid) throw new Error('The proposed repair is invalid. The document was not changed.');
       } else if (providerId === 'chrome-nano') {
         fixedContent = await repairWithNano(snapshot.content, snapshot.details, aiSettings);
       } else if (providerId) {
         fixedContent = await repairWithProvider(snapshot.content, snapshot.details, aiSettings, providerId, { desktopService: isDesktop() ? aiService : null, onProgress });
+      } else if (aiExecution.isCustom) {
+        if (repairPreference(aiSettings) === 'stop') throw new Error('AI repair is disabled. Only local rules will be used.');
+        const dispatcher = aiExecution.capture(); repairSource = dispatcher.metadata.providerName;
+        fixedContent = await dispatcher.repair(snapshot.content, snapshot.details.type, { onProgress, signal: controller.signal });
+        if (!formatService.validate(fixedContent, snapshot.details.type.toLowerCase()).valid) throw new Error('The proposed repair is invalid. The document was not changed.');
       } else fixedContent = await aiService.fix(snapshot.content, snapshot.details, aiSettings, onProgress);
+      if (controller.signal.aborted) return;
       if (!fixedContent || fixedContent.trim() === snapshot.content.trim()) throw new Error('No repair was found. The document is unchanged.');
       setAIFixState({ isLoading: false, fixedContent, originalContent: snapshot.content,
         request: snapshot, source: repairSource,
         showDiff: true, error: null, rulesFailed: false, progress: null });
       if (repairSource === 'rules') showTransientMessage('Fixed using local rules. Review the changes before accepting.', 'success');
     } catch (error) {
+      if (controller.signal.aborted) return;
       setAIFixState({ isLoading: false, fixedContent: null, originalContent: snapshot.content,
         request: snapshot, source: repairSource,
         showDiff: false, error: error.message || 'Failed to repair content',
-        rulesFailed: localRules || Boolean(providerId), progress: null });
-    } finally { repairBusyRef.current = false; }
+        rulesFailed: localRules || Boolean(providerId) || aiExecution.isCustom, progress: null });
+    } finally { if (repairAbortRef.current === controller) { repairBusyRef.current = false; repairAbortRef.current = null; } }
   };
 
   const handleAcceptFix = (customContent = null, destination = 'new-tab', { format = false } = {}) => {
@@ -6310,6 +6353,21 @@ const TidyCode = () => {
   // One tree row is exactly one editor line, so rows line up with the code beside them
   const structureRowHeight = `${parseFloat(structureFontSize) * parseFloat(structureLineHeight)}px`;
 
+  const StructureNodeDialog = structureNodeTarget?.format === 'toml' ? TOMLNodeDialog : structureNodeTarget?.format === 'yaml' ? YAMLNodeDialog : structureNodeTarget?.format === 'xml' ? XMLNodeDialog : JSONNodeDialog;
+
+  const structureNodeControls = (node) => node?.editable && (
+    <span className="flex shrink-0 items-center gap-1 px-1 opacity-0 pointer-events-none group-hover/structure-row:opacity-100 group-hover/structure-row:pointer-events-auto group-focus-within/structure-row:opacity-100 group-focus-within/structure-row:pointer-events-auto">
+      {['edit', ...(node.format === 'xml' || node.container || node.parent ? ['add'] : []), ...(node.parent ? ['delete'] : [])].map(action => (
+        <button key={action} type="button" className="px-1 rounded hover:bg-indigo-500/40 text-xs"
+          title={action === 'add' ? (['xml', 'yaml', 'toml'].includes(node.format) ? 'Add child or sibling node' : node.container ? 'Add child node' : 'Add sibling node') : `${action === 'edit' ? 'Edit' : 'Delete'} ${(node.format || 'json').toUpperCase()} node`}
+          aria-label={`${action} ${(node.format || 'json').toUpperCase()} node ${node.key ?? 'root'}`}
+          onClick={() => setStructureNodeTarget({ node: action === 'add' && !['xml', 'yaml', 'toml'].includes(node.format) && !node.container ? node.parent : node, format: node.format || 'json', action, content: activeTab.content, tabId: activeTab.id })}>
+          {action === 'edit' ? '✎' : action === 'add' ? '+' : '×'}
+        </button>
+      ))}
+    </span>
+  );
+
   const renderStructureNodes = (nodes, depth = 0) => {
     return nodes.map(node => {
       const hasChildren = node.children && node.children.length > 0;
@@ -6333,7 +6391,7 @@ const TidyCode = () => {
           ref={isActive ? activeStructureNodeRef : null}
         >
           <div
-            className={`flex items-center gap-1 ${isActive ? 'bg-indigo-600/40 rounded ring-1 ring-inset ring-indigo-400/70' : ''}`}
+            className={`group/structure-row flex items-center gap-1 ${isActive ? 'bg-indigo-600/40 rounded ring-1 ring-inset ring-indigo-400/70' : ''}`}
             style={{ height: structureRowHeight }}
           >
             {hasChildren ? (
@@ -6356,6 +6414,7 @@ const TidyCode = () => {
             >
               {node.label}
             </button>
+            {structureNodeControls(node)}
           </div>
           {!collapsed && hasChildren && (
             <div>
@@ -6375,7 +6434,7 @@ const TidyCode = () => {
     const line = doc.line(node.line);
     const range = foldable(state, line.from, line.to);
     if (range) return range;
-    let lastLine = node.endLine ? node.endLine - 1 : node.line;
+    let lastLine = node.endLine ? node.endLine - (['yaml', 'toml'].includes(node.format) && !node.closeLabel ? 0 : 1) : node.line;
     if (!node.endLine) {
       for (let child = node.children?.[node.children.length - 1]; child; child = child.children?.[child.children.length - 1]) {
         lastLine = Math.max(lastLine, child.endLine || child.line);
@@ -6463,13 +6522,14 @@ const TidyCode = () => {
     const rows = [];
     const walk = (nodes, depth) => {
       nodes.forEach(node => {
+        if (node.hideInAligned) { walk(node.children, depth); return; }
         if (node.line > doc.lines || isHidden(doc.line(node.line).from)) return;
         const hasChildren = node.children?.length > 0;
         const collapsed = hasChildren && foldsStartingOnLine(state, node.line).length > 0;
         rows.push({ key: node.id, node, depth, line: node.line, top: topOf(node.line), hasChildren, collapsed });
         if (collapsed) return;
         if (hasChildren) walk(node.children, depth + 1);
-        if (node.endLine > node.line && node.endLine <= doc.lines && !isHidden(doc.line(node.endLine).from)) {
+        if ((!['yaml', 'toml'].includes(node.format) || node.closeLabel) && node.endLine > node.line && node.endLine <= doc.lines && !isHidden(doc.line(node.endLine).from)) {
           rows.push({ key: `${node.id}:end`, node, depth, line: node.endLine, top: topOf(node.endLine), closing: true });
         }
       });
@@ -6492,6 +6552,8 @@ const TidyCode = () => {
       <div className="relative" style={{ height: alignedRows.reduce((height, row) => Math.max(height, row.top + parseFloat(structureRowHeight)), scroller.scrollHeight), fontFamily: structureFont, fontSize: structureFontSize, lineHeight: structureRowHeight }}>
         {alignedRows.map(row => {
           const isActive = row.key === activeKey;
+          const selectableNodes = row.nodes.filter(node => ['yaml', 'toml'].includes(node.format) && node.editable);
+          const actionNode = selectableNodes.find(node => node.id === structureRowTargets[row.key]) || selectableNodes.at(-1) || row.node;
           const textClass = isActive
             ? 'text-white'
             : row.closing
@@ -6500,7 +6562,7 @@ const TidyCode = () => {
           return (
             <div
               key={row.key}
-              className={`absolute right-0 flex items-center gap-1 ${textClass} ${isActive ? 'bg-indigo-600/40 rounded ring-1 ring-inset ring-indigo-400/70' : ''}`}
+              className={`group/structure-row absolute right-0 flex items-center gap-1 ${textClass} ${isActive ? 'bg-indigo-600/40 rounded ring-1 ring-inset ring-indigo-400/70' : ''}`}
               style={{ top: row.top, left: row.depth * 12, height: structureRowHeight }}
             >
               {row.hasChildren ? (
@@ -6524,6 +6586,14 @@ const TidyCode = () => {
               >
                 {row.displayLabel}
               </button>
+              {!row.closing && selectableNodes.length > 1 && <select
+                aria-label={`Choose ${structureTree.type} node on line ${row.line}`}
+                title="Choose which node on this line to edit"
+                className="max-w-[90px] shrink-0 text-xs bg-gray-900 text-gray-300 opacity-0 pointer-events-none group-hover/structure-row:opacity-100 group-hover/structure-row:pointer-events-auto group-focus-within/structure-row:opacity-100 group-focus-within/structure-row:pointer-events-auto"
+                value={actionNode.id}
+                onChange={event => setStructureRowTargets(previous => ({ ...previous, [row.key]: event.target.value }))}
+              >{selectableNodes.map(node => <option key={node.id} value={node.id}>{node.label}</option>)}</select>}
+              {!row.closing && structureNodeControls(actionNode)}
             </div>
           );
         })}
@@ -7360,6 +7430,8 @@ const TidyCode = () => {
 
   const finishQuickNote = useCallback((event = null) => {
     if (event) event.preventDefault();
+    quickNoteAIAbort.current?.abort(); quickNoteAIAbort.current = null;
+    setIsQuickNoteAIProcessing(false); setQuickNoteAISuggestion(null);
     const title = quickNoteTitle.trim();
     const body = quickNoteText.trim();
     const hasImages = quickNoteImages.length > 0;
@@ -7384,41 +7456,17 @@ const TidyCode = () => {
     setIsQuickNoteExpanded(false);
   }, [quickNoteTitle, quickNoteText, quickNoteImages, activeFolderId, createNote]);
 
-  const formatQuickNoteAIResponse = (text) => {
-    // Check if the text contains markdown formatting
-    const hasMarkdown = /[#*_`\[\]]/g.test(text) || /^[-*+]\s/m.test(text) || /^\d+\.\s/m.test(text);
-
-    if (hasMarkdown) {
-      // Text appears to be markdown, parse it
-      try {
-        const html = renderMarkdown(text, { breaks: true });
-        return html;
-      } catch (e) {
-        console.error('Error parsing markdown:', e);
-        // Fall through to plain text formatting
-      }
-    }
-
-    // Format as plain text for better readability
-    let formatted = text.replace(/([.!?])\s*/g, '$1 ');
-
-    // Handle line breaks and paragraphs
-    formatted = formatted.split('\n').map(line => line.trim()).filter(line => line).join('\n\n');
-
-    // Remove excessive spacing
-    formatted = formatted.replace(/\s{3,}/g, '  ');
-
-    return formatted;
-  };
+  const formatQuickNoteAIResponse = text => sanitizeAIHtml(renderMarkdown(text, { breaks: true }));
 
   const handleQuickNoteAITransform = async (action) => {
-    if (!aiService || !quickNoteText.trim()) {
+    if ((!aiService && !aiExecution.isCustom) || !quickNoteText.trim()) {
       if (!quickNoteText.trim()) {
         showTransientMessage('Please enter some text first', 'warn');
       }
       return;
     }
 
+    const controller = new AbortController(); quickNoteAIAbort.current = controller;
     setIsQuickNoteAIProcessing(true);
     setShowQuickNoteAIMenu(false);
 
@@ -7426,7 +7474,8 @@ const TidyCode = () => {
       // Store original content
       setQuickNoteOriginalText(quickNoteText);
 
-      const transformed = await aiService.transformText(quickNoteText, action, aiSettings);
+      const transformed = await aiExecution.transformText(quickNoteText, action, aiSettings, { signal: controller.signal });
+      if (controller.signal.aborted) return;
 
       // Format the AI response
       const formatted = formatQuickNoteAIResponse(transformed);
@@ -7437,13 +7486,14 @@ const TidyCode = () => {
       console.error('AI transformation error:', error);
       showTransientMessage(`AI transformation failed: ${error.message}`, 'error');
     } finally {
-      setIsQuickNoteAIProcessing(false);
+      if (quickNoteAIAbort.current === controller) { setIsQuickNoteAIProcessing(false); quickNoteAIAbort.current = null; }
     }
   };
 
   const handleAcceptQuickNoteAISuggestion = () => {
     if (!quickNoteAISuggestion) return;
 
+    if (quickNoteText !== quickNoteOriginalText) { showTransientMessage('The note changed. Generate a new suggestion before applying.', 'warn'); return; }
     // Update quick note with the AI suggestion
     // If it's HTML (markdown rendered), convert back to plain text for the textarea
     let textToSet = quickNoteAISuggestion;
@@ -7461,12 +7511,6 @@ const TidyCode = () => {
   };
 
   const handleRejectQuickNoteAISuggestion = () => {
-    // Restore original content
-    if (quickNoteOriginalText) {
-      setQuickNoteText(quickNoteOriginalText);
-    }
-
-    // Clear suggestion
     setQuickNoteAISuggestion(null);
     setQuickNoteOriginalText('');
   };
@@ -7668,7 +7712,7 @@ const TidyCode = () => {
     setHttpEditorMenu({ id: crypto.randomUUID(), x, y, item, tabId: activeTab.id });
   };
   useEffect(() => {
-    if (currentPanel !== 'dev' || !isHttpEditor) { setHttpEditorMenu(null); return; }
+    if (!['dev', 'assistant'].includes(currentPanel) || !isHttpEditor) { setHttpEditorMenu(null); return; }
     const keyboard = event => {
       const view = codeMirrorRef.current?.getView?.();
       if (!view?.contentDOM.contains(event.target)) return;
@@ -8104,27 +8148,39 @@ const TidyCode = () => {
       // The builder works line by line, so it copes with incomplete JSON
       if (looksLikeJSON(trimmed) || fileType.type === 'json' || wasJSON) {
         jsonStructureTabsRef.current.add(activeTab.id);
-        return { type: 'JSON', nodes: buildJSONStructure(activeTab.content) };
+        try {
+          return { type: 'JSON', nodes: editableJSONStructure(activeTab.content) };
+        } catch {
+          return { type: 'JSON', nodes: buildJSONStructure(activeTab.content) };
+        }
       }
     }
 
     if (!looksLikePHP(trimmed) && (detection.format === 'xml' || ((fileType.type === 'markup' || fileType.type === 'text') && trimmed.startsWith('<')))) {
-      return { type: 'XML', nodes: buildXMLStructure(activeTab.content) };
+      try {
+        return { type: 'XML', nodes: editableXMLStructure(activeTab.content) };
+      } catch {
+        return { type: 'XML', nodes: buildXMLStructure(activeTab.content) };
+      }
     }
 
     // YAML support using format service
     if (detection.format === 'yaml' || (fileType.type === 'config' && (fileName.endsWith('.yaml') || fileName.endsWith('.yml')))) {
-      const result = formatService.buildStructure(activeTab.content, 'yaml');
-      if (result.errors.length === 0) {
-        return { type: 'YAML', nodes: result.nodes };
+      try {
+        return { type: 'YAML', nodes: editableYAMLStructure(activeTab.content) };
+      } catch {
+        return { type: 'YAML', nodes: [] };
       }
-      return { type: 'YAML', nodes: [] };
     }
 
     // Recover valid TOML entries while a new key or table is incomplete.
     if (detection.format === 'toml' || (fileType.type === 'config' && fileName.endsWith('.toml'))) {
-      const result = formatService.buildStructure(activeTab.content, 'toml');
-      return { type: 'TOML', nodes: result.nodes };
+      try {
+        return { type: 'TOML', nodes: editableTOMLStructure(activeTab.content) };
+      } catch {
+        const result = formatService.buildStructure(activeTab.content, 'toml');
+        return { type: 'TOML', nodes: result.nodes };
+      }
     }
 
     return { type: null, nodes: [] };
@@ -8162,6 +8218,7 @@ const TidyCode = () => {
 
   useEffect(() => {
     setStructureCollapsed({});
+    setStructureRowTargets({});
   }, [structureTree.type, activeTabId]);
 
   // Auto-expand collapsed ancestors when the active structure node changes
@@ -8490,7 +8547,7 @@ const TidyCode = () => {
         }`}
         title="AI Chat - Open conversation panel (⇧⌘L)"
       >
-        <MessageSquare className="w-4 h-4" />
+        <AssistantIcon className="w-4 h-4" />
         <span className="hidden lg:inline">AI Chat</span>
       </button>
       <div className="relative" ref={currentPanel !== 'dev' ? aiDropdownRef : undefined}>
@@ -8751,7 +8808,8 @@ const TidyCode = () => {
                       className="flex-1 bg-transparent text-sm text-gray-200 focus:outline-none border-b border-gray-700 pb-1"
                       placeholder="Title"
                     />
-                    {aiService && !['tinyllm', 'none'].includes(aiSettings?.provider) && (
+                    {isQuickNoteAIProcessing && <button type="button" title="Stop quick note AI" className="text-xs" onClick={() => { quickNoteAIAbort.current?.abort(); setIsQuickNoteAIProcessing(false); }}>{aiExecution.isCustom ? 'Stop' : 'Dismiss'}</button>}
+                    {(aiExecution?.isCustom || (aiService && !['tinyllm', 'none'].includes(aiSettings?.provider))) && (
                       <div className="relative">
                         <button
                           type="button"
@@ -9055,6 +9113,8 @@ const TidyCode = () => {
             </div>
             <div className="px-5 py-4 space-y-4">
               <RichTextEditor
+                key={modalNote.id}
+                aiExecution={aiExecution}
                 value={modalNote.content}
                 onChange={(value) => updateNote(modalNote.id, { content: value })}
                 aiService={aiService}
@@ -9364,10 +9424,10 @@ const TidyCode = () => {
             onClose={() => closeTab(activeTab.id)}
             onTogglePanels={(panelsVisible) => {
               // Control Tabs Explorer and File System Browser panels
-              setShowTabsExplorer(panelsVisible);
-              setShowFileSystemBrowser(panelsVisible);
+              if (currentPanel === 'assistant') setAssistantPanelsVisible(panelsVisible);
+              else { setShowTabsExplorer(panelsVisible); setShowFileSystemBrowser(panelsVisible); }
             }}
-            panelsVisible={showTabsExplorer || showFileSystemBrowser}
+            panelsVisible={visibleTabsExplorer || visibleFileSystemBrowser}
           />
         </div>
       );
@@ -9443,7 +9503,7 @@ const TidyCode = () => {
           searchTerm={findValue}
           caseSensitive={caseSensitive}
           onGeometryChange={() => {
-            if (structurePanelVisible && structureTree.type && structureAligned) setEditorLayoutVersion(v => v + 1);
+            if ((currentPanel === 'assistant' ? assistantStructureVisible : structurePanelVisible) && structureTree.type && structureAligned) setEditorLayoutVersion(v => v + 1);
           }}
           onScrollChange={() => {
             const view = codeMirrorRef.current?.getView?.();
@@ -9581,9 +9641,35 @@ const TidyCode = () => {
   const renderDevPanel = () => {
     const structurePaneStyle = { width: `${Math.round(structureWidth)}px`, ...(isHttpEditor ? { maxWidth: '45%', minWidth: '150px' } : {}) };
     // Only show structure panel for JSON and XML files when user has it enabled
-    const showStructurePane = !isCSVTab && !isMarkdownTab && structureTree.type !== null && !structureTree.isLarge && structurePanelVisible;
+    const showStructurePane = !isCSVTab && !isMarkdownTab && structureTree.type !== null && !structureTree.isLarge && (currentPanel === 'assistant' ? assistantStructureVisible : structurePanelVisible);
     return (
     <div className="flex flex-col h-full min-w-0 overflow-hidden">
+          {/* Hidden file input for browser fallback */}
+          <input
+            id="file-input"
+            ref={fileInputRef}
+            type="file"
+            onChange={openFile}
+            className="hidden"
+          />
+
+      {currentPanel === 'assistant' ? <AssistantEditorToolbar
+        theme={theme} documentId={activeTab?.id}
+        onAISettings={() => setShowAISettings(true)}
+        hasDocument={!!activeTab && activeTab.title !== 'Welcome' && !activeTab.isPDF}
+        canSave={!!activeTab && activeTab.title !== 'Welcome' && hasUnsavedChanges(activeTab)}
+        onNew={createNewTab} onOpen={openFileWithDialog} onSave={saveFile} onSaveAs={saveFileAs}
+        onFind={() => setShowFindReplace(value => !value)} onFormat={() => isHttpEditor ? formatHttpBody() : formatContent()}
+        onCompare={() => setShowDiffViewer(true)} onConvert={convertFormat} currentFormat={structureTree.type?.toLowerCase()}
+        canConvert={!!activeTab && activeTab.title !== 'Welcome' && !activeTab.isPDF && !isHttpEditor}
+        onSchema={generateSchema}
+        structureAvailable={!isCSVTab && !isMarkdownTab && structureTree.type !== null}
+        structureVisible={assistantStructureVisible}
+        onStructure={() => { if (structureTree.isLarge) setForceShowStructureTabs(previous => new Set(previous).add(activeTab?.id)); setAssistantStructureVisible(value => !value); }}
+        graphAvailable={!!graphFormat} graphVisible={assistantGraphVisible} onGraph={() => setAssistantGraphVisible(value => !value)}
+        filesVisible={assistantPanelsVisible} onFiles={() => setAssistantPanelsVisible(value => !value)}
+        onSplit={addSplitPane} vimEnabled={vimEnabled} onVim={() => { setVimEnabled(value => !value); setVimMode('normal'); }}
+      /> : <>
       {/* Menu Bar */}
       <div className={`border-b px-3 py-1 flex items-center gap-1.5 lg:gap-3 min-w-0 overflow-x-auto ${theme === 'dark' ? 'bg-gray-800 border-gray-700' : 'bg-gray-200 border-gray-300'}`}>
         <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -9609,15 +9695,6 @@ const TidyCode = () => {
             <Upload className="w-4 h-4" />
             <span className="hidden lg:inline">Open</span>
           </button>
-          {/* Hidden file input for browser fallback */}
-          <input
-            id="file-input"
-            ref={fileInputRef}
-            type="file"
-            onChange={openFile}
-            className="hidden"
-          />
-
           {/* File dropdown: Save, Save As */}
           <div className="relative" ref={fileDropdownRef}>
             <button
@@ -9907,7 +9984,7 @@ const TidyCode = () => {
             }`}
             title="AI Chat - Open conversation panel (⇧⌘L)"
           >
-            <MessageSquare className="w-4 h-4" />
+            <AssistantIcon className="w-4 h-4" />
             <span className="hidden lg:inline">AI Chat</span>
           </button>
 
@@ -9976,6 +10053,8 @@ const TidyCode = () => {
           {!isDesktop() && <PrivateAIStatus compact />}
         </div>
       </div>
+
+      </>}
 
       {/* Find & Replace panel — shown when toggled via status bar or Cmd+F */}
       {!activeTab?.isPDF && showFindReplace && (
@@ -10075,7 +10154,7 @@ const TidyCode = () => {
       {/* Tab Bar */}
       <div className="bg-gray-800 border-b border-gray-700 flex items-center">
         {/* Spacer matching sidebar width so split selectors align with split editor panes */}
-        {splitPanes.length > 0 && (showTabsExplorer || (isDesktop() && showFileSystemBrowser)) && (
+        {splitPanes.length > 0 && (visibleTabsExplorer || (isDesktop() && visibleFileSystemBrowser)) && (
           <div className="flex-shrink-0" style={{ width: `${leftPanelWidth}px` }} />
         )}
         {/* Primary tabs section — flex-1; nav buttons live inside so split sections align with editor panes */}
@@ -10084,9 +10163,9 @@ const TidyCode = () => {
         <div className="flex border-r border-gray-700 flex-shrink-0">
           <Tooltip content="Tabs Explorer" placement="bottom">
             <button
-              onClick={() => setShowTabsExplorer(!showTabsExplorer)}
+              onClick={() => currentPanel === 'assistant' ? setAssistantPanelsVisible(!assistantPanelsVisible) : setShowTabsExplorer(!visibleTabsExplorer)}
               className={`px-3 py-2 transition-colors ${
-                showTabsExplorer
+                visibleTabsExplorer
                   ? theme === 'dark'
                     ? 'bg-blue-600 text-white hover:bg-blue-700'
                     : 'bg-blue-500 text-white hover:bg-blue-600'
@@ -10101,9 +10180,9 @@ const TidyCode = () => {
           {isDesktop() && (
             <Tooltip content="File Browser" placement="bottom">
               <button
-                onClick={() => setShowFileSystemBrowser(!showFileSystemBrowser)}
+                onClick={() => currentPanel === 'assistant' ? setAssistantPanelsVisible(!assistantPanelsVisible) : setShowFileSystemBrowser(!visibleFileSystemBrowser)}
                 className={`px-3 py-2 transition-colors ${
-                  showFileSystemBrowser
+                  visibleFileSystemBrowser
                     ? theme === 'dark'
                       ? 'bg-blue-600 text-white hover:bg-blue-700'
                       : 'bg-blue-500 text-white hover:bg-blue-600'
@@ -10236,7 +10315,7 @@ const TidyCode = () => {
           </button>
         </Tooltip>
         {/* Auth button — top-right of tab bar (desktop) */}
-        {supabaseConfigured && (
+        {supabaseConfigured && currentPanel !== 'assistant' && (
           <div className={`flex-shrink-0 border-l ${theme === 'dark' ? 'border-gray-700' : 'border-gray-300'}`}>
             {user ? (
               <Tooltip content={`Signed in as ${user.email}\nClick to sign out`} placement="bottom">
@@ -10343,15 +10422,15 @@ const TidyCode = () => {
             {/* Editor Section */}
             <div className="flex-1 flex overflow-hidden border-b-2 border-gray-700 group" style={{ maxWidth: '100%' }}>
               {/* Left Sidebar with File Browsers */}
-              {(showTabsExplorer || (isDesktop() && showFileSystemBrowser)) && (
+              {(visibleTabsExplorer || (isDesktop() && visibleFileSystemBrowser)) && (
                 <div className={`flex-shrink-0 flex flex-col ${theme === 'dark' ? 'bg-gray-800 border-r border-gray-700' : 'bg-gray-50 border-r border-gray-200'}`} style={{ width: `${leftPanelWidth}px`, position: 'relative' }}>
                   {/* Tabs Explorer (Open Tabs) - Top */}
-                  {showTabsExplorer && (
+                  {visibleTabsExplorer && (
                     <div
                       className="overflow-hidden flex-1"
                       style={{
-                        height: isDesktop() && showFileSystemBrowser ? `${tabsExplorerHeight}px` : undefined,
-                        flexShrink: isDesktop() && showFileSystemBrowser ? 0 : 1
+                        height: isDesktop() && visibleFileSystemBrowser ? `${tabsExplorerHeight}px` : undefined,
+                        flexShrink: isDesktop() && visibleFileSystemBrowser ? 0 : 1
                       }}
                     >
                       <TabsExplorer
@@ -10364,14 +10443,14 @@ const TidyCode = () => {
                           // (don't set suppressFileSystemBrowserScrollRef)
                           setActiveTabId(tabId);
                         }}
-                        onClose={() => setShowTabsExplorer(false)}
+                        onClose={() => currentPanel === 'assistant' ? setAssistantPanelsVisible(false) : setShowTabsExplorer(false)}
                         onCloseTab={closeTab}
                       />
                     </div>
                   )}
 
                   {/* Resizable Divider between browsers */}
-                  {isDesktop() && showFileSystemBrowser && showTabsExplorer && (
+                  {isDesktop() && visibleFileSystemBrowser && visibleTabsExplorer && (
                     <div
                       className={`flex items-center justify-center cursor-ns-resize hover:bg-blue-500 transition-colors ${theme === 'dark' ? 'bg-gray-700' : 'bg-gray-200'}`}
                       style={{ height: '6px', flexShrink: 0 }}
@@ -10400,7 +10479,7 @@ const TidyCode = () => {
                   )}
 
                   {/* File System Browser - Bottom */}
-                  {isDesktop() && showFileSystemBrowser && (
+                  {isDesktop() && visibleFileSystemBrowser && (
                     <div className="flex-1 overflow-hidden">
                       <FileSystemBrowser
                         theme={theme}
@@ -10463,28 +10542,36 @@ const TidyCode = () => {
                   <div
                     className="relative bg-gray-900 border-r border-gray-800 overflow-hidden transition-[width] flex flex-col"
                     style={structurePaneStyle}
-                    onMouseMove={(e) => {
-                      const header = structureHeaderRef.current;
-                      if (!header) return;
-                      const over = e.clientY - e.currentTarget.getBoundingClientRect().top < header.offsetHeight;
-                      if (over !== structureHeaderHover) setStructureHeaderHover(over);
-                    }}
-                    onMouseLeave={() => setStructureHeaderHover(false)}
+
                   >
                     {isHttpEditor ? <HttpRequestOutline outline={httpOutline.items} error={httpOutline.error} cursorLine={cursorPosition.line} theme={theme} ready={apiClient.ready} environments={apiClient.variableSettings.environments} activeEnvironment={apiClient.variableSettings.activeId || ''} onEnvironment={apiClient.selectEnvironment} onVariables={() => {
                       try { const view=codeMirrorRef.current?.getView?.(); const selected=requestAtLine(view.state.doc.toString(),view.state.doc.lineAt(view.state.selection.main.head).number); setCodeVariablesGlobalOnly(false); setCodeVariableRequest(registerHttpRequest(selected)); } catch { setCodeVariablesGlobalOnly(true); setCodeVariableRequest(apiClient.active); }
                     }} onImportEnvironments={() => setCodeEnvironmentImport(true)} onJump={jumpToHttpRequest} onOpen={item => openHttpRequestFromEditor(false, item)} onSend={item => openHttpRequestFromEditor(true, item)} onInsert={insertHttpRequest} onEdit={editHttpRequest} onExtract={extractHttpRequest} onRun={() => runHttpFile()} /> : <>
-                    {/* Header floats over the tree so the first row sits level with line 1. It appears
-                        while the pointer is over its strip; otherwise only faint controls show and the
-                        strip lets clicks through to the rows beneath. */}
                     <div
-                      ref={structureHeaderRef}
-                      className={`absolute top-0 inset-x-0 z-10 px-3 py-2 text-xs uppercase tracking-wide text-gray-300 flex items-center justify-between gap-2 border-b transition-colors ${
-                        structureHeaderHover ? 'bg-gray-900 border-gray-800 shadow-md' : 'pointer-events-none border-transparent'
-                      }`}
+                      className={`px-3 flex-1 min-h-0 overflow-y-auto text-gray-200 ${structureAligned ? '' : 'pb-3 pt-[2px]'}`}
+                      ref={structureRef}
+                      onScroll={() => {
+                        if (!structureRef.current || isProgrammaticScroll('structure', structureRef.current)) return;
+                        alignEditorToStructure();
+                      }}
                     >
-                      <span className={`transition-opacity ${structureHeaderHover ? 'opacity-100' : 'opacity-0'}`}>Structure</span>
-                      <div className={`pointer-events-auto flex items-center gap-2 rounded transition-opacity ${structureHeaderHover ? 'opacity-100' : 'opacity-40 bg-gray-900/70'}`}>
+                      {structureTree.nodes.length > 0 ? (
+                        structureAligned ? renderAlignedStructure() : renderStructureNodes(structureTree.nodes)
+                      ) : (
+                        <p className="text-gray-500 text-xs">No structure detected</p>
+                      )}
+                    </div>
+                    <div
+                      role="toolbar"
+                      aria-label="Structure options"
+                      className="shrink-0 px-3 py-1 text-xs uppercase tracking-wide text-gray-300 flex items-center justify-between gap-2 border-t border-gray-800 bg-gray-900"
+                    >
+                      <span>Structure</span>
+                      <div className="flex items-center gap-2">
+                        {['YAML', 'TOML'].includes(structureTree.type) && structureTree.nodes.some(node => node.editable) && <button type="button" className="p-1 rounded text-gray-400 hover:text-white hover:bg-gray-800" title={`Add ${structureTree.type} node at document root`} aria-label={`Add ${structureTree.type} node at document root`} onClick={() => {
+                          const root = [...structureTree.nodes].reverse().find(node => node.line <= structureSyncLine) || structureTree.nodes[0];
+                          if (root) setStructureNodeTarget({ node: root, action: root.container ? 'add' : 'edit', format: structureTree.type.toLowerCase(), content: activeTab.content, tabId: activeTab.id });
+                        }}><Plus className="w-4 h-4" /></button>}
                         <button
                           onClick={() => setStructureLayout(structureAligned ? 'compact' : 'aligned')}
                           className={`transition-colors p-1 rounded hover:bg-gray-800 ${structureAligned ? 'text-indigo-300 hover:text-indigo-200' : 'text-gray-400 hover:text-white'}`}
@@ -10533,20 +10620,6 @@ const TidyCode = () => {
                         </button>
                         <span className="text-gray-400">{structureTree.type || 'Plain'}</span>
                       </div>
-                    </div>
-                    <div
-                      className={`px-3 flex-1 min-h-0 overflow-y-auto text-gray-200 ${structureAligned ? '' : 'pb-3 pt-[2px]'}`}
-                      ref={structureRef}
-                      onScroll={() => {
-                        if (!structureRef.current || isProgrammaticScroll('structure', structureRef.current)) return;
-                        alignEditorToStructure();
-                      }}
-                    >
-                      {structureTree.nodes.length > 0 ? (
-                        structureAligned ? renderAlignedStructure() : renderStructureNodes(structureTree.nodes)
-                      ) : (
-                        <p className="text-gray-500 text-xs">No structure detected</p>
-                      )}
                     </div>
                     </>}
                   </div>
@@ -10814,7 +10887,11 @@ const TidyCode = () => {
                       </div>
                     </>
                   )}
-                  {activeTab.title === 'Welcome' ? (
+                  {activeTab.title === 'Welcome' && currentPanel === 'assistant' ? (
+                    <div className="flex flex-1 h-full items-center justify-center p-6 text-center">
+                      <div className="space-y-4 max-w-sm"><FileCode className="w-10 h-10 mx-auto text-indigo-400"/><h2 className="text-lg font-semibold">Your files, beside the conversation</h2><p className="text-sm text-gray-400">Open a file or create a draft. Files are shared with Code; add context explicitly before sending.</p><div className="flex justify-center gap-2"><button onClick={openFileWithDialog} className="rounded bg-indigo-600 px-3 py-2 text-sm text-white">Open file</button><button onClick={createNewTab} className="rounded border border-gray-500 px-3 py-2 text-sm">New file</button></div></div>
+                    </div>
+                  ) : activeTab.title === 'Welcome' ? (
                     <div className={`h-full w-full overflow-y-auto ${theme === 'dark' ? 'text-gray-500' : 'text-gray-400'}`}>
                       <div className="text-center w-full max-w-3xl mx-auto px-4 sm:px-6 py-6">
                         <img
@@ -10828,10 +10905,16 @@ const TidyCode = () => {
                           Edit, format, and repair your files with clear feedback and AI you control.
                         </p>
 
-                        <button onClick={() => setCurrentPanel('api')} className={`mb-6 w-full rounded-lg border p-4 text-left ${theme === 'dark' ? 'border-indigo-800 bg-indigo-950/30 text-indigo-200' : 'border-indigo-200 bg-indigo-50 text-indigo-900'}`}>
-                          <span className="flex items-center gap-2 font-semibold"><Network className="w-5 h-5" /> API Client <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${theme === 'dark' ? 'bg-indigo-900/60 text-indigo-200' : 'bg-indigo-100 text-indigo-700'}`}>Beta</span></span>
-                          <span className="block mt-1 text-sm">Build requests, inspect responses, and keep working in your editor.</span>
-                        </button>
+                        <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <button onClick={() => setCurrentPanel('api')} className={`w-full rounded-lg border p-4 text-left ${theme === 'dark' ? 'border-indigo-800 bg-indigo-950/30 text-indigo-200' : 'border-indigo-200 bg-indigo-50 text-indigo-900'}`}>
+                            <span className="flex items-center gap-2 font-semibold"><Network className="w-5 h-5" /> API Client <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${theme === 'dark' ? 'bg-indigo-900/60 text-indigo-200' : 'bg-indigo-100 text-indigo-700'}`}>Beta</span></span>
+                            <span className="block mt-1 text-sm">Build requests, inspect responses, and keep working in your editor.</span>
+                          </button>
+                          <button aria-label="Open AI Assistant (Beta)" onClick={() => setCurrentPanel('assistant')} className={`w-full rounded-lg border p-4 text-left ${theme === 'dark' ? 'border-indigo-800 bg-indigo-950/30 text-indigo-200' : 'border-indigo-200 bg-indigo-50 text-indigo-900'}`}>
+                            <span className="flex items-center gap-2 font-semibold"><AssistantIcon className="w-5 h-5" /> AI Assistant <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${theme === 'dark' ? 'bg-indigo-900/60 text-indigo-200' : 'bg-indigo-100 text-indigo-700'}`}>Beta</span></span>
+                            <span className="block mt-1 text-sm">Chat beside your files, choose your model, and review proposed edits.</span>
+                          </button>
+                        </div>
                         <WelcomeUpdates theme={theme} desktop={isDesktop()} onOpenAISettings={() => setShowAISettings(true)} />
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-left mb-6">
@@ -10845,7 +10928,7 @@ const TidyCode = () => {
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className="text-green-500">✓</span>
-                                <span>Structure tree for JSON, XML, YAML, TOML</span>
+                                <span>Edit, add, and delete JSON/XML/YAML/TOML structure nodes</span>
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className="text-blue-500">★</span>
@@ -10896,7 +10979,7 @@ const TidyCode = () => {
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className="text-green-500">✓</span>
-                                <span>AI text transformations with accept/reject</span>
+                                <span>AI Assistant (Beta) with shared files and change review</span>
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className="text-green-500">✓</span>
@@ -11029,7 +11112,7 @@ const TidyCode = () => {
                 })}
 
                 {/* Graph pane */}
-                {graphViewOpen && graphFormat && !isCSVTab && !isMarkdownTab && activeTab && !activeTab.isPDF && (
+                {(currentPanel === 'assistant' ? assistantGraphVisible : graphViewOpen) && graphFormat && !isCSVTab && !isMarkdownTab && activeTab && !activeTab.isPDF && (
                   <>
                     <div
                       className={`w-1 flex-shrink-0 cursor-col-resize transition-colors ${theme === 'dark' ? 'bg-gray-800 hover:bg-indigo-500' : 'bg-gray-300 hover:bg-indigo-400'}`}
@@ -11047,7 +11130,7 @@ const TidyCode = () => {
                         title={`${activeTab.id}:${activeTab.title || ''}`}
                         onSelectOffset={(offset) => focusEditorRange(offset)}
                         onExport={exportGraphImage}
-                        onClose={() => setGraphViewOpen(false)}
+                        onClose={() => currentPanel === 'assistant' ? setAssistantGraphVisible(false) : setGraphViewOpen(false)}
                       />
                     </div>
                   </>
@@ -11126,6 +11209,8 @@ const TidyCode = () => {
             {/* AI Results Panel Below Editor */}
             {aiActions.showResultsPanel && (
               <AIResultsPanel
+                onAbort={aiActions.abortAction}
+                executionLabel={aiActions.actionResult?.metadata?.connectionId ? aiActions.actionResult.metadata.providerName : aiExecution.isCustom ? aiExecution.label : null}
                 theme={theme}
                 result={aiActions.actionResult}
                 isLoading={aiActions.actionLoading}
@@ -11294,7 +11379,7 @@ const TidyCode = () => {
                         </>
                       )}
                       <button
-                        onClick={() => setErrorMessage(null)}
+                        onClick={() => { repairAbortRef.current?.abort(); repairAbortRef.current = null; repairBusyRef.current = false; setErrorMessage(null); }}
                         className={`${(errorMessage.type === 'Warning' || errorMessage.type === 'Conversion') ? 'px-2 py-1 text-xs' : 'px-2 py-1 text-xs'} rounded transition-colors flex items-center gap-1 ${
                           errorMessage.type === 'Warning'
                             ? theme === 'dark'
@@ -11471,11 +11556,12 @@ const TidyCode = () => {
                           {aiFixState.rulesFailed && (
                             <div className="mt-3 space-y-2 text-xs">
                               {repairPreference(aiSettings) === 'stop' ? <p>Repair is set to local rules only. The document is unchanged.</p> : <>
-                                {aiSettings.provider === 'chrome-nano' && (aiFixState.request?.details.type === 'JSON' && !isDesktop() ? <>
+                                {!aiExecution.isCustom && aiSettings.provider === 'chrome-nano' && (aiFixState.request?.details.type === 'JSON' && !isDesktop() ? <>
                                   <p>Private AI JSON repair is experimental. It accepts only small documents and changes it can check for data preservation.</p>
                                   <button disabled={aiFixState.isLoading} onClick={() => handleAIFix('chrome-nano')} className="px-3 py-1.5 rounded border border-current disabled:opacity-50">Retry with Private AI (local)</button>
                                 </> : <p>On-device XML repair isn’t available yet.</p>)}
-                                {repairOffers(aiSettings, isDesktop()).length > 0 ? <>
+                                {aiExecution.isCustom && <div className="space-y-2"><p>Send this document to {aiExecution.label} for a proposed repair. Review changes before applying.</p><button disabled={aiFixState.isLoading} onClick={() => handleAIFix('custom')} className="px-3 py-1.5 rounded border border-current disabled:opacity-50">Try with {aiExecution.label}</button></div>}
+                                {!aiExecution.isCustom && <>{repairOffers(aiSettings, isDesktop()).length > 0 ? <>
                                   <p>Cloud repair sends the original document to the provider you click. You’ll review suggested changes before accepting.</p>
                                   <div className="flex flex-wrap gap-2">
                                     {repairOffers(aiSettings, isDesktop()).map(provider => <button key={provider.id}
@@ -11484,7 +11570,7 @@ const TidyCode = () => {
                                       Try with {provider.name} ({provider.local ? 'local' : 'cloud'})
                                     </button>)}
                                   </div>
-                                </> : <p>No cloud repair provider is configured. You can configure one in AI Settings.</p>}
+                                </> : <p>No cloud repair provider is configured. You can configure one in AI Settings.</p>}</>}
                               </>}
                             </div>
                           )}
@@ -11679,6 +11765,78 @@ const TidyCode = () => {
   );
   };
 
+  const renderAIChat = (variant) => (
+          <AIChatPanel
+            variant={variant}
+            customConnectionSelected={!!llmConnections.selectedId}
+            connectionControl={<div className="flex flex-wrap items-center gap-1 min-w-0 max-w-full">
+              <select aria-label="AI Assistant connection" disabled={aiChat.isStreaming || !llmConnections.ready} value={llmConnections.selectedId || ''}
+                onChange={event => llmConnections.select(event.target.value || null)} className={`text-xs rounded border px-2 py-1 max-w-[200px] ${theme === 'dark' ? 'bg-gray-800 border-gray-600 text-gray-200' : 'bg-white border-gray-300 text-gray-800'}`}>
+                <option value="">Existing AI connection</option>
+                {llmConnections.selectedId && !llmConnections.selected && <option value={llmConnections.selectedId}>Connection unavailable — choose another</option>}
+                {llmConnections.profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
+              </select>
+              <button title="Models & connections" onClick={() => setShowConnections(true)} className="text-[11px] px-1.5 py-1 rounded text-indigo-400 hover:bg-indigo-500/15">Connections</button>
+              {llmConnections.selected && <span className="text-[11px] truncate max-w-[180px]" title={llmConnections.selected.model}>{llmConnections.selected.model || 'Choose a model ID'}</span>}
+            </div>}
+            draft={assistantDraft}
+            images={assistantImages}
+            onImagesChange={setAssistantImages}
+            onDraftChange={setAssistantDraft}
+            attachments={aiChat.attachments}
+            onAttachFile={aiChat.attachFile}
+            onOpenProjectContext={() => setShowProjectContext(true)}
+            onOpenSkills={() => setShowSkillsLibrary(true)}
+            activeSkills={aiChat.activeSkills}
+            skillLibraryEntries={skillsLibrary.skills}
+            onDeactivateSkill={aiChat.deactivateSkill}
+            projectName={projectContext?.name}
+            contextBudget={Math.min(100000, llmConnections.selected?.maxInputChars || 100000)}
+            onRemoveAttachment={aiChat.removeAttachment}
+            persisted={aiChat.persisted}
+            onPersistedChange={aiChat.setPersisted}
+            storageError={aiChat.storageError}
+            storageSaving={aiChat.storageSaving}
+            historyReady={aiChat.historyReady}
+            onRetryStorage={aiChat.retryStorage}
+            onRenameSession={aiChat.renameSession}
+            onOpenSettings={() => setShowAISettings(true)}
+            destinationLabel={aiChat.destinationLabel}
+            runInfo={aiChat.runInfo}
+            conversationTitle={aiChat.sessions.find(session => session.id === aiChat.activeSessionId)?.title || 'New conversation'}
+            theme={theme}
+            messages={aiChat.messages}
+            isStreaming={aiChat.isStreaming}
+            error={aiChat.error}
+            onSend={aiChat.sendMessage}
+            onAbort={aiChat.abortResponse}
+            onClear={aiChat.clearHistory}
+            onClose={() => aiChat.setShowChatPanel(false)}
+            onRetry={aiChat.retryLastMessage}
+            height={aiChat.chatPanelHeight}
+            onHeightChange={aiChat.setChatPanelHeight}
+            activeFileName={activeTab?.title || ''}
+            onApplyCode={activeTab?.title === 'Welcome' ? undefined : (code) => {
+              const view = codeMirrorRef.current?.getView?.();
+              if (!activeTab || activeTab.isPDF) return;
+              setAssistantReview({ tabId: activeTab.id, title: activeTab.title, original: view?.state.doc.toString() ?? activeTab.content, fixed: code });
+            }}
+            onOpenInNewTab={(code, title) => { aiChat.openCodeInNewTab(code, title); setAssistantDraftOpened(value => value + 1); showTransientMessage('Temporary AI draft. Use Save to keep a file.'); }}
+            currentProvider={aiSettings.provider || ''}
+            currentModel={chatCurrentModel}
+            availableModels={chatAvailableModels}
+            onProviderChange={handleProviderChange}
+            onModelChange={handleChatModelChange}
+            refreshKey={providerRefreshKey}
+            providerName={aiSettings.provider || ''}
+            sessions={aiChat.sessions}
+            activeSessionId={aiChat.activeSessionId}
+            onNewSession={() => { aiChat.newSession(); setAssistantDraft(''); setAssistantImages([]); }}
+            onLoadSession={id => { aiChat.loadSession(id); setAssistantDraft(''); setAssistantImages([]); }}
+            onDeleteSession={aiChat.deleteSession}
+          />
+  );
+
   const renderPanel = () => {
     if (currentPanel === 'api') return null;
     if (currentPanel === 'notes') return renderNotesPanel();
@@ -11689,6 +11847,7 @@ const TidyCode = () => {
   const navItems = [
     { id: 'dev', label: 'Code', icon: Code2 },
     { id: 'api', label: 'API Client', icon: Network, beta: true },
+    { id: 'assistant', label: 'AI Assistant', icon: AssistantIcon, beta: true },
     { id: 'notes', label: 'Notes', icon: StickyNote },
     { id: 'todo', label: 'Tasks', icon: CheckSquare },
     ...(isDesktop() ? [{ id: 'terminal', label: 'Terminal', icon: Terminal }] : []),
@@ -11727,6 +11886,7 @@ const TidyCode = () => {
       >
         <Icon className="w-5 h-5" />
         <span className="text-[10px] mt-1 font-medium">{item.label}</span>
+        {item.id === 'assistant' && aiChat.isStreaming && <span className="text-[9px] text-indigo-400" role="status">Generating…</span>}
         {item.beta && <span aria-hidden="true" className="mt-0.5 rounded bg-indigo-500/15 px-1 text-[10px] font-medium text-indigo-400">Beta</span>}
       </button>
     );
@@ -12292,9 +12452,19 @@ const TidyCode = () => {
       </div>
       <div className="flex-1 flex flex-col overflow-hidden">
         <div className="flex-1 flex flex-col overflow-hidden">
-          {renderPanel()}
+          <AIAssistantWorkspace
+            active={currentPanel === 'assistant'} visible={currentPanel !== 'api'} theme={theme}
+            chat={renderAIChat('workspace')} isStreaming={aiChat.isStreaming} draftOpened={assistantDraftOpened}
+            accountControl={supabaseConfigured ? (
+              <button className="hidden md:inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-indigo-500/15"
+                title={user ? 'Sign out' : 'Sign in'} onClick={() => user ? signOut() : setShowAuthModal(true)}>
+                {user ? <LogOut className="w-4 h-4"/> : <LogIn className="w-4 h-4"/>}
+                <span>{user ? 'Sign out' : 'Sign in'}</span>
+              </button>
+            ) : null}
+          >{renderPanel()}</AIAssistantWorkspace>
           <div className="flex-1 min-h-0 flex flex-col" style={{ display: currentPanel === 'api' ? 'flex' : 'none' }}>
-            <ApiClientWorkspace aiSettings={aiSettings} aiService={aiService} client={apiClient} theme={theme} visible={currentPanel === 'api'} onOpenResponse={(content, language) => {
+            <ApiClientWorkspace aiExecution={aiExecution} aiSettings={aiSettings} aiService={aiService} client={apiClient} theme={theme} visible={currentPanel === 'api'} onOpenResponse={(content, language) => {
               const id = nextIdRef.current++;
               const extension = language === 'json' ? 'json' : language === 'xml' ? 'xml' : 'txt';
               setTabs(prev => [...prev, { id, title: `response.${extension}`, content, isModified: true, sessionOnly: true, filePath: null, absolutePath: null }]);
@@ -12306,37 +12476,8 @@ const TidyCode = () => {
           </div>
         </div>
 
-        {/* AI Chat Panel - available across all panels */}
-        {aiChat.showChatPanel && currentPanel !== 'api' && (
-          <AIChatPanel
-            theme={theme}
-            messages={aiChat.messages}
-            isStreaming={aiChat.isStreaming}
-            error={aiChat.error}
-            onSend={aiChat.sendMessage}
-            onAbort={aiChat.abortResponse}
-            onClear={aiChat.clearHistory}
-            onClose={() => aiChat.setShowChatPanel(false)}
-            onRetry={aiChat.retryLastMessage}
-            height={aiChat.chatPanelHeight}
-            onHeightChange={aiChat.setChatPanelHeight}
-            activeFileName={activeTab?.title || ''}
-            onApplyCode={aiChat.applyCodeToEditor}
-            onOpenInNewTab={aiChat.openCodeInNewTab}
-            currentProvider={aiSettings.provider || ''}
-            currentModel={chatCurrentModel}
-            availableModels={chatAvailableModels}
-            onProviderChange={handleProviderChange}
-            onModelChange={handleChatModelChange}
-            refreshKey={providerRefreshKey}
-            providerName={aiSettings.provider || ''}
-            sessions={aiChat.sessions}
-            activeSessionId={aiChat.activeSessionId}
-            onNewSession={aiChat.newSession}
-            onLoadSession={aiChat.loadSession}
-            onDeleteSession={aiChat.deleteSession}
-          />
-        )}
+        {/* Both surfaces share the root conversation controller. */}
+        {aiChat.showChatPanel && !['api', 'assistant'].includes(currentPanel) && renderAIChat('compact')}
 
         {/* Terminal Panel */}
         {isDesktop() && (
@@ -12354,7 +12495,7 @@ const TidyCode = () => {
       </div>{/* end main body row */}
 
       {/* Mobile bottom nav — visible only on small screens */}
-      <nav className="md:hidden flex items-center justify-around bg-gray-950 border-t border-gray-800 shrink-0 px-2 z-30" style={{ paddingBottom: 'env(safe-area-inset-bottom)', minHeight: '3.5rem' }}>
+      <nav className="md:hidden flex items-center justify-start gap-1 overflow-x-auto bg-gray-950 border-t border-gray-800 shrink-0 px-2 z-30" style={{ paddingBottom: 'env(safe-area-inset-bottom)', minHeight: '3.5rem' }}>
         {navItems.filter(item => item.id !== 'terminal').map(item => {
           const Icon = item.icon;
           const active = currentPanel === item.id;
@@ -12373,7 +12514,7 @@ const TidyCode = () => {
               aria-label={item.label}
         aria-description={item.beta ? 'Beta feature' : undefined}
         title={item.beta ? `${item.label} (Beta)` : item.label}
-              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-lg transition-colors ${
+              className={`flex shrink-0 flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-lg transition-colors ${
                 active ? 'text-indigo-400' : 'text-gray-500 hover:text-gray-200'
               }`}
             >
@@ -12388,7 +12529,7 @@ const TidyCode = () => {
             <button
               onClick={signOut}
               aria-label="Sign out"
-              className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-lg text-emerald-400 hover:text-white transition-colors"
+              className="flex shrink-0 flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-lg text-emerald-400 hover:text-white transition-colors"
             >
               {user.user_metadata?.picture || user.user_metadata?.avatar_url ? (
                 <img src={user.user_metadata.picture || user.user_metadata.avatar_url} referrerPolicy="no-referrer" alt="avatar" className="w-5 h-5 rounded-full object-cover" />
@@ -12400,7 +12541,7 @@ const TidyCode = () => {
             <button
               onClick={() => setShowAuthModal(true)}
               aria-label="Sign in"
-              className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-lg text-emerald-400 hover:text-indigo-400 transition-colors"
+              className="flex shrink-0 flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-lg text-emerald-400 hover:text-indigo-400 transition-colors"
             >
               <LogIn className="w-5 h-5" />
               <span className="text-[10px] font-medium">Sign In</span>
@@ -12646,7 +12787,7 @@ const TidyCode = () => {
               ? { from: aiToolbarSelection.from, to: aiToolbarSelection.to }
               : null;
             aiActions.openActionsMenu(null, selText, range);
-            aiActions.executeAction(actionId, {}, selText);
+            aiActions.executeAction(actionId, { selectionRange: range }, selText);
           }}
           onOpenFullMenu={() => {
             const selText = aiToolbarSelection?.text || '';
@@ -12668,7 +12809,7 @@ const TidyCode = () => {
       )}
 
       {httpRun && <CollectionRunner client={apiClient} requests={httpRun.requests} title={httpRun.title} theme={theme} onClose={()=>setHttpRun(null)} onReview={()=>setCurrentPanel('api')}/>}
-      {httpTestData && <TestDataGenerator request={httpTestData.request} target={httpTestData.target} theme={theme} aiSettings={aiSettings} aiService={aiService} sourceFile onClose={()=>setHttpTestData(null)} onApply={text=>{
+      {httpTestData && <TestDataGenerator aiExecution={aiExecution} request={httpTestData.request} target={httpTestData.target} theme={theme} aiSettings={aiSettings} aiService={aiService} sourceFile onClose={()=>setHttpTestData(null)} onApply={text=>{
         try {const view=codeMirrorRef.current?.getView?.();if(!view||activeTab.id!==httpTestData.tabId||view.state.doc.toString()!==httpTestData.source)throw new Error('Source changed. Open the generator again before applying data.');const next=applyTestDataToSource(httpTestData.source,httpTestData.item,httpTestData.target,text);view.dispatch({changes:{from:0,to:view.state.doc.length,insert:next},annotations:isolateHistory.of('full')});setHttpTestData(null);showTransientMessage('Test data applied to the source. Undo restores the previous request. Nothing was sent.');requestAnimationFrame(()=>view.focus());}catch(error){setHttpTestData(null);showTransientMessage(error.message);}
       }}/>}
       {httpRename && <HttpRequestRename item={httpRename.item} theme={theme} onSave={name=>editHttpRequest(httpRename.item,'rename',name)} onClose={()=>setHttpRename(null)}/>}
@@ -12676,13 +12817,25 @@ const TidyCode = () => {
       {codeVariableRequest && <VariablesDialog client={apiClient} request={codeVariableRequest} hideRequestScopes={codeVariablesGlobalOnly} initialScope={codeVariablesGlobalOnly?'global':undefined} theme={theme} onClose={() => setCodeVariableRequest(null)} />}
       {codeEnvironmentImport && <EnvironmentImport client={apiClient} theme={theme} onClose={message => { setCodeEnvironmentImport(false); if(message)showTransientMessage(message); }} />}
 
-      {httpEditorMenu && httpEditorMenu.tabId === activeTab?.id && currentPanel === 'dev' && <HttpEditorMenu context={httpEditorMenu} theme={theme} onClose={() => setHttpEditorMenu(null)} onFocusEditor={() => codeMirrorRef.current?.getView?.()?.focus()} onAction={action => {
+      {httpEditorMenu && httpEditorMenu.tabId === activeTab?.id && ['dev', 'assistant'].includes(currentPanel) && <HttpEditorMenu context={httpEditorMenu} theme={theme} onClose={() => setHttpEditorMenu(null)} onFocusEditor={() => codeMirrorRef.current?.getView?.()?.focus()} onAction={action => {
         setHttpEditorMenu(null);
         if (action === 'outline') { setStructurePanelVisible(true); return; }
         if (action === 'format') { formatHttpBody(); return; }
         if (action.startsWith('generate-') && httpEditorMenu.item) { editHttpRequest(httpEditorMenu.item,action);return; }
         if (httpEditorMenu.item) openHttpRequestFromEditor(action === 'send', httpEditorMenu.item);
       }} />}
+
+      {assistantReview && <AssistantChangeReview original={assistantReview.original} fixed={assistantReview.fixed} theme={theme} fontSize={fontSize}
+        repairLabel={`AI changes · ${assistantReview.title}`}
+        canReplaceCurrent={activeTab?.id === assistantReview.tabId && activeTab?.content === assistantReview.original}
+        onReject={() => setAssistantReview(null)}
+        onAccept={(content, destination) => {
+          if (destination === 'new-tab') { aiChat.openCodeInNewTab(content, `Assistant draft-${assistantReview.title}`); setAssistantDraftOpened(value => value + 1); setAssistantReview(null); return; }
+          const view = codeMirrorRef.current?.getView?.();
+          if (!view || activeTab?.id !== assistantReview.tabId || view.state.doc.toString() !== assistantReview.original) { showTransientMessage('The target file changed. Review the suggestion again before applying.', 'warn'); return; }
+          view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: content }, annotations: isolateHistory.of('full') });
+          setAssistantReview(null); requestAnimationFrame(() => view.focus());
+        }} />}
 
       {newFileDialogOpen && <NewFileDialog theme={theme} onCreate={createTypedTab} onClose={() => { setNewFileDialogOpen(false); requestEditorFocus(activeTabId); }} />}
 
@@ -12722,9 +12875,13 @@ const TidyCode = () => {
         </div>
       )}
 
+      {showSkillsLibrary && <SkillsLibraryDialog library={skillsLibrary} activeSkills={aiChat.activeSkills} onActivate={aiChat.activateSkill} onDeactivate={aiChat.deactivateSkill} onClose={() => setShowSkillsLibrary(false)} destination={aiChat.destinationLabel} used={skillCharacters(aiChat.activeSkills)+aiChat.attachments.reduce((sum,item)=>sum+item.content.length,0)} budget={Math.min(100000,llmConnections.selected?.maxInputChars || 100000)} disabled={aiChat.isStreaming} theme={theme}/>}
+      {showProjectContext && <ProjectContextDialog project={projectContext} onExclusionsChange={extra => setProjectContext(previous => ({...previous,extra}))} onProjectChange={next => { if (projectContext) aiChat.removeProjectAttachments(projectContext.id); setProjectContext(next); }} onAttach={aiChat.addProjectAttachment} onClose={() => setShowProjectContext(false)} destination={aiChat.destinationLabel} used={skillCharacters(aiChat.activeSkills)+aiChat.attachments.reduce((sum,item)=>sum+item.content.length,0)} budget={Math.min(100000,llmConnections.selected?.maxInputChars || 100000)} disabled={aiChat.isStreaming}/>}
+      {showConnections && <ModelsConnectionsDialog connections={llmConnections} theme={theme} onClose={() => setShowConnections(false)}/>}
       {/* AI Settings Modal */}
       {showAISettings && (
         <AISettingsModal
+          onOpenConnections={() => { setShowAISettings(false); setShowConnections(true); }}
           settings={aiSettings}
           onSave={handleSaveAISettings}
           onClose={() => setShowAISettings(false)}
@@ -12917,6 +13074,49 @@ const TidyCode = () => {
       )}
 
       {/* Cookie Consent Banner - Only shown in web mode */}
+      {structureNodeTarget && <StructureNodeDialog target={structureNodeTarget} onClose={() => setStructureNodeTarget(null)} onApply={(key, value) => {
+        if (activeTab?.id !== structureNodeTarget.tabId || activeTab.content !== structureNodeTarget.content) throw new Error('The document changed. Close this dialog and try again.');
+        const view = codeMirrorRef.current?.getView();
+        if (!view || view.state.doc.toString() !== activeTab.content) throw new Error('The editor is updating. Please try again.');
+        let formatted, selected;
+        if (structureNodeTarget.format === 'toml') {
+          ({ formatted, selected } = applyTOMLNodeEdit(activeTab.content, structureNodeTarget.node, structureNodeTarget.action, key));
+        } else if (structureNodeTarget.format === 'yaml') {
+          ({ formatted, selected } = applyYAMLNodeEdit(activeTab.content, structureNodeTarget.node, structureNodeTarget.action, key));
+        } else if (structureNodeTarget.format === 'xml') {
+          ({ formatted, selected } = applyXMLNodeEdit(activeTab.content, structureNodeTarget.node, structureNodeTarget.action, key));
+        } else {
+          const change = jsonNodeChange(activeTab.content, structureNodeTarget.node, structureNodeTarget.action, key, value);
+          const updated = activeTab.content.slice(0, change.from) + change.insert + activeTab.content.slice(change.to);
+          const result = formatService.format(updated, 'json');
+          if (result.formatted == null || result.errors.length) throw new Error('Unable to format the updated JSON.');
+          formatted = result.formatted;
+          selected = changedJSONNode(formatted, structureNodeTarget.node, structureNodeTarget.action, key);
+        }
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: formatted },
+          ...(selected ? { selection: { anchor: selected.entryFrom } } : {}),
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.structure',
+        });
+        if (selected) {
+          if (['yaml', 'toml'].includes(selected.format)) {
+            let rowNode = selected;
+            while (rowNode.parent && !rowNode.parent.hideInAligned && rowNode.parent.line === selected.line) rowNode = rowNode.parent;
+            setStructureRowTargets(previous => ({ ...previous, [rowNode.id]: selected.id }));
+          }
+          const effects = [EditorView.scrollIntoView(selected.entryFrom, { y: 'nearest' })];
+          foldedRanges(view.state).between(0, view.state.doc.length, (from, to) => {
+            if (from < selected.entryFrom && to >= selected.entryFrom) effects.push(unfoldEffect.of({ from, to }));
+          });
+          view.dispatch({ effects });
+          setStructureSyncLine(selected.line);
+        }
+        updateTabContent(activeTab.id, formatted);
+        setStructureNodeTarget(null);
+        // Return keyboard shortcuts to CodeMirror after the dialog action.
+        view.focus();
+      }} />}
       <CookieConsent theme={theme} />
 
       {/* Asks for a star rating after a few days of use */}

@@ -11,3 +11,8 @@ export function sanitizeHtml(html) {
 export function renderMarkdown(text, options) {
   return sanitizeHtml(marked.parse(String(text ?? ''), options));
 }
+
+// AI note previews must not execute markup or load unsolicited remote media.
+export function sanitizeAIHtml(html) {
+  return DOMPurify.sanitize(String(html ?? ''), { FORBID_TAGS: ['img','video','audio','source','iframe','object','embed','link','style','svg','math','image','picture'], FORBID_ATTR: ['style'] });
+}

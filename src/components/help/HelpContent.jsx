@@ -19,7 +19,7 @@ export const HelpContent = {
             <h3 className="text-lg font-semibold mb-2">Getting Started</h3>
             <p className={theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}>
               Tidy Code is designed to make your editing experience smooth and productive.
-              Whether you're working with JSON, XML, CSV, Markdown, PDFs, or plain text, we've got you covered.
+              Work with JSON, XML, YAML, TOML, CSV, Markdown, PDFs, or plain text.
             </p>
           </div>
 
@@ -30,25 +30,25 @@ export const HelpContent = {
             </h4>
             <ul className={`space-y-1 ml-6 ${theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}`}>
               <li>• Multi-tab editing with drag-and-drop</li>
-              <li>• JSON/XML formatting and validation</li>
+              <li>• JSON/XML/YAML/TOML formatting, validation, and structure editing</li>
               <li>• PDF viewing with search, zoom, and thumbnails</li>
               <li>• Markdown preview with live rendering</li>
               <li>• Notes & Todo lists for quick notes</li>
               <li>• Diff Viewer to compare files side-by-side</li>
               <li>• Large file support (100MB+) with WASM</li>
-              <li>• AI-powered assistance</li>
+              <li>• AI Assistant (Beta) with shared files and reviewable edits</li>
               <li>• Dark/Light themes</li>
             </ul>
           </div>
 
           <div className={`p-4 rounded-lg ${theme === 'dark' ? 'bg-green-900/20 border border-green-800/30' : 'bg-green-50 border border-green-200'}`}>
-            <h4 className="font-semibold mb-2">What's New in v0.2.4</h4>
+            <h4 className="font-semibold mb-2">Latest Changes</h4>
             <ul className={`space-y-1 ml-6 text-sm ${theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}`}>
-              <li>• <strong>YAML Support:</strong> Full validation, formatting, and structure view for YAML files</li>
-              <li>• <strong>TOML Support:</strong> Validation, formatting, and structure view for TOML files</li>
-              <li>• <strong>Format Conversion:</strong> Convert between JSON, XML, YAML, and TOML formats</li>
-              <li>• <strong>Smart Conversions:</strong> Auto-fix XML tag names and handle format-specific limitations</li>
-              <li>• <strong>Conversion Feedback:</strong> Resizable info panel showing all adjustments with line navigation</li>
+              <li>• <strong>Editable structure:</strong> Hover or focus a node to edit, add, or delete it across JSON, XML, YAML, and TOML</li>
+              <li>• <strong>Apply and Undo:</strong> Apply formats the document and selects the added or edited node; Undo restores the change</li>
+              <li>• <strong>Nested templates:</strong> Reuse existing structures with placeholder values and review the result before applying</li>
+              <li>• <strong>Format-specific editing:</strong> XML closing tags, YAML anchors and multiline strings, and TOML tables, arrays of tables, and typed values</li>
+              <li>• <strong>AI Assistant (Beta):</strong> A conversation beside shared files, with explicit context and change review</li>
             </ul>
           </div>
 
@@ -100,15 +100,26 @@ export const HelpContent = {
                 <h4 className="font-medium mb-1">Validation</h4>
                 <p className={`text-sm ${theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}`}>
                   Syntax errors are highlighted in real-time. Look for red underlines and
-                  error messages in the Structure panel.
+                  error messages in the error panel.
                 </p>
               </div>
               <div className={`p-3 rounded ${theme === 'dark' ? 'bg-gray-800' : 'bg-gray-50'}`}>
                 <h4 className="font-medium mb-1">Structure View</h4>
                 <p className={`text-sm ${theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}`}>
                   Toggle the Structure panel to see a tree view of your data. Click nodes
-                  to navigate quickly through large files. Works with JSON, XML, YAML, and TOML.
+                  to navigate, or hover or focus a row to reveal Edit, Add, and Delete.
+                  Works with JSON, XML, YAML, and TOML. Apply formats the document,
+                  selects the changed node, and returns focus to the editor for Undo.
                 </p>
+                <ul className={`mt-2 space-y-1 text-sm list-disc pl-5 ${theme === 'dark' ? 'text-gray-300' : 'text-gray-700'}`}>
+                  <li>Use the footer controls to switch between aligned and compact layouts or expand and collapse nodes. YAML and TOML also offer a root Add button.</li>
+                  <li>When several YAML or TOML nodes share a line, use the row selector to choose the node to edit.</li>
+                  <li>JSON: use String for plain text or JSON for numbers, booleans, null, objects, and arrays. Select a nested template to fill its structure automatically with null placeholders.</li>
+                  <li>XML: add a child or sibling, edit attributes, and choose plain text or inner XML. New empty elements have matching closing tags. A same-named element can supply an empty nested structure.</li>
+                  <li>YAML: edit mappings, sequences, literal (|) and folded (&gt;) strings, anchors, aliases, merge keys, and individual documents. Referenced anchors are protected from deletion.</li>
+                  <li>TOML: create tables and arrays of tables, edit inline tables and array items, and opt into dotted keys. Templates use typed placeholders because TOML has no null.</li>
+                  <li>Fix syntax errors before editing structure nodes. If the editor changes while a dialog is open, close it and reopen the node.</li>
+                </ul>
               </div>
             </div>
           </div>
@@ -290,9 +301,10 @@ export const HelpContent = {
             <h3 className="text-lg font-semibold mb-3">Advanced Features</h3>
             <div className="space-y-2">
               <div className={`p-3 rounded cursor-pointer hover:bg-opacity-80 ${theme === 'dark' ? 'bg-gray-800 hover:bg-gray-750' : 'bg-gray-50 hover:bg-gray-100'}`}>
-                <h4 className="font-medium">AI Integration</h4>
+                <h4 className="font-medium">AI Assistant (Beta)</h4>
                 <p className={`text-sm ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
-                  Use Private AI or a configured cloud provider for assistance
+                  Chat beside files shared with Code, choose your model in Connections,
+                  add context explicitly, and review proposed changes before applying them.
                 </p>
               </div>
               <div className={`p-3 rounded cursor-pointer hover:bg-opacity-80 ${theme === 'dark' ? 'bg-gray-800 hover:bg-gray-750' : 'bg-gray-50 hover:bg-gray-100'}`}>

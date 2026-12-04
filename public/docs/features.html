@@ -465,7 +465,7 @@
             <ul class="feature-list">
                 <li><strong>Format:</strong> One-click formatting with proper indentation</li>
                 <li><strong>Validate:</strong> Real-time syntax validation with error highlighting</li>
-                <li><strong>Structure View:</strong> Navigate JSON tree structure</li>
+                <li><strong>Structure Editing:</strong> Edit, add, and delete properties and array items from hover controls; select a nested template to fill null placeholders automatically</li>
                 <li><strong>Minify:</strong> Compress JSON by removing whitespace</li>
                 <li><strong>Collapse/Expand:</strong> Fold sections of large JSON files</li>
             </ul>
@@ -475,7 +475,7 @@
                 <li><strong>Format:</strong> Auto-format XML with proper nesting</li>
                 <li><strong>Validate:</strong> Check XML syntax and structure</li>
                 <li><strong>Tag Completion:</strong> Auto-close XML tags</li>
-                <li><strong>Structure View:</strong> Tree view of XML document</li>
+                <li><strong>Structure Editing:</strong> Edit names, attributes, and content; add children or siblings with matching closing tags and optional same-named nested templates</li>
                 <li><strong>Attribute Editing:</strong> Easy attribute management</li>
             </ul>
 
@@ -483,7 +483,7 @@
             <ul class="feature-list">
                 <li><strong>Format:</strong> One-click formatting with configurable indentation</li>
                 <li><strong>Validate:</strong> Real-time syntax validation with detailed error messages</li>
-                <li><strong>Structure View:</strong> Navigate YAML hierarchy with tree view</li>
+                <li><strong>Structure Editing:</strong> Edit mappings, sequences, multiline strings, and multi-document YAML while preserving comments, tags, anchors, aliases, and merge keys</li>
                 <li><strong>Auto-Detection:</strong> Automatically detects YAML content from patterns</li>
                 <li><strong>Line Width Control:</strong> Configurable line width for formatting</li>
             </ul>
@@ -492,9 +492,18 @@
             <ul class="feature-list">
                 <li><strong>Format:</strong> One-click formatting with optional key sorting</li>
                 <li><strong>Validate:</strong> Real-time syntax validation with helpful tips</li>
-                <li><strong>Structure View:</strong> View sections, tables, and key-value pairs</li>
-                <li><strong>Browser Compatible:</strong> Works in all modern browsers via smol-toml</li>
+                <li><strong>Structure Editing:</strong> Edit tables, arrays of tables, inline tables, array items, quoted/dotted keys, and typed values with source-preserving changes</li>
+                <li><strong>Nested Templates:</strong> Automatically fill typed placeholders; TOML has no null value. Comments and numeric/date/time representations are preserved</li>
                 <li><strong>Date/Time Support:</strong> Full support for TOML date and time values</li>
+            </ul>
+
+            <h3>Editable Structure Panel</h3>
+            <ul class="feature-list">
+                <li><strong>Hover or Focus:</strong> Reveal Edit, Add, and Delete only on the relevant row</li>
+                <li><strong>Apply:</strong> Update and format the editor, select the changed node, and return keyboard focus for Undo</li>
+                <li><strong>Layouts:</strong> Choose aligned or compact views; footer controls stay below the tree</li>
+                <li><strong>Shared Source Lines:</strong> A YAML/TOML row selector chooses which logical node to edit</li>
+                <li><strong>Validation:</strong> Reject invalid values and stale dialogs; fix syntax errors before editing nodes</li>
             </ul>
 
             <h3>🔄 Format Converter</h3>
@@ -546,6 +555,14 @@
                 <li><strong>Fast Search:</strong> Quick search operations on large files</li>
                 <li><strong>Memory Efficient:</strong> WASM memory storage reduces React state overhead</li>
                 <li><strong>Auto-Optimization:</strong> Syntax highlighting disabled for files >10MB</li>
+            </ul>
+
+            <h3>AI Assistant (Beta)</h3>
+            <ul class="feature-list">
+                <li><strong>Shared Files:</strong> Work in a conversation beside files shared with the Code workspace</li>
+                <li><strong>Connections:</strong> Choose your model connection and attach file or project context explicitly</li>
+                <li><strong>Change Review:</strong> Review proposed edits before applying them</li>
+                <li><strong>Beta Label:</strong> Visible in navigation, the workspace header, and the Home entry point</li>
             </ul>
 
             <h3>AI Integration<span class="platform-badge badge-both">Web</span></h3>

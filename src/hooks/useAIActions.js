@@ -24,7 +24,6 @@ import {
   generateTestActionStream,
   isLocalProvider,
 } from '../services/ai/index.js';
-import { autoSelectProvider } from '../services/ai/autoSelect.js';
 
 /** Session-level flag so privacy toast only fires once per page load */
 let _actionsPrivacyToastShown = false;
@@ -127,6 +126,7 @@ function buildProviderConfig(aiSettings) {
   return {
     providers,
     activeProvider: providerMap[aiSettings.provider] || null,
+    activeModel: providers[providerMap[aiSettings.provider]]?.defaultModel,
   };
 }
 
@@ -142,6 +142,7 @@ function buildProviderConfig(aiSettings) {
  * @param {Function} [params.showTransientMessage] - Toast notification function
  */
 export function useAIActions({
+  execution,
   aiSettings,
   tabs,
   activeTabId,
@@ -150,6 +151,7 @@ export function useAIActions({
   nextIdRef,
   showTransientMessage,
 }) {
+  useEffect(() => { registerActions(); }, []);
   const activeTab = tabs?.find(t => t.id === activeTabId) || null;
   // Provider initialization state
   const [providerInitialized, setProviderInitialized] = useState(false);
@@ -214,6 +216,13 @@ export function useAIActions({
     return () => { cancelled = true; };
   }, [
     aiSettings?.provider,
+    aiSettings?.groqModel,
+    aiSettings?.openaiModel,
+    aiSettings?.claudeModel,
+    aiSettings?.geminiModel,
+    aiSettings?.mistralModel,
+    aiSettings?.cerebrasModel,
+    aiSettings?.sambanovaModel,
     aiSettings?.groqApiKey,
     aiSettings?.openaiApiKey,
     aiSettings?.claudeApiKey,
@@ -229,7 +238,7 @@ export function useAIActions({
    */
   const executeAction = useCallback(
     async (actionId, options = {}, selectionOverride) => {
-      if (!providerInitialized) {
+      if (!execution?.isCustom && !providerInitialized) {
         if (showTransientMessage) {
           showTransientMessage('AI provider not configured. Open AI Settings first.', 'error');
         }
@@ -237,40 +246,26 @@ export function useAIActions({
       }
 
       // One-time privacy notice for cloud providers
-      if (!_actionsPrivacyToastShown && aiSettings?.provider && !isLocalProvider(aiSettings.provider)) {
+      if (!execution?.isCustom && !_actionsPrivacyToastShown && aiSettings?.provider && !isLocalProvider(aiSettings.provider)) {
         _actionsPrivacyToastShown = true;
         showTransientMessage?.(`Content will be sent to ${aiSettings.provider} for processing. Sensitive data (API keys, tokens, passwords) will be detected and blocked automatically.`, 'warn');
       }
 
-      if (actionLoading) return null;
+      if (actionLoading || actionAbortRef.current) return null;
       const selection = selectionOverride !== undefined ? selectionOverride : selectedText;
 
-      // Auto-select best provider/model when multiple are available
-      try {
-        const readyProviders = providerManager.getAvailableProviders().filter(p => p.isReady && (p.id !== 'chrome-nano' || aiSettings?.provider === 'chrome-nano'));
-        if (aiSettings?.provider === 'chrome-nano') {
-          providerManager.setActiveProvider('chrome-nano');
-        } else if (readyProviders.length > 1) {
-          const contentLength = (activeTab?.content || '').length + (selection || '').length;
-          const best = autoSelectProvider({
-            contentLength,
-            actionId,
-            localOnly: providerManager.localOnly,
-            availableProviders: readyProviders,
-          });
-          if (best && best.providerId !== providerManager.activeProvider?.id) {
-            providerManager.setActiveProvider(best.providerId, best.modelId);
-          }
-        }
-      } catch (autoErr) {
-        console.warn('Auto-select provider failed, using current:', autoErr);
+      const { providerManager: previousDispatcher, ...requestOptions } = options;
+      options = requestOptions;
+      if (execution?.isCustom) {
+        try { options = { ...requestOptions, providerManager: execution.capture() }; }
+        catch (error) { setActionError(error.message); setShowResultsPanel(true); return null; }
       }
 
       setActionLoading(true);
       setActionError(null);
       setActionResult(null);
       setShowResultsPanel(true);
-      setLastAction({ actionId, options });
+      setLastAction({ actionId, options: requestOptions });
 
       const context = new ActionContext({
         content: activeTab?.content || '',
@@ -287,9 +282,13 @@ export function useAIActions({
         return executeWithStreaming(streamFn, actionId, context, options, selection);
       }
 
-      // Fallback to non-streaming execution
+      // Nonstreaming actions use the same request-scoped cancellation.
+      const controller = new AbortController(); actionAbortRef.current = controller;
+      options = { ...options, signal: controller.signal };
       try {
         const result = await actionManager.execute(actionId, context, options);
+        if (controller.signal.aborted) return null;
+        result.metadata = { ...result.metadata, ...options.providerManager?.metadata };
         setActionResult(result);
 
         if (!result.success) {
@@ -311,10 +310,11 @@ export function useAIActions({
         }
         return null;
       } finally {
+        if (actionAbortRef.current === controller) actionAbortRef.current = null;
         setActionLoading(false);
       }
     },
-    [actionLoading, providerInitialized, activeTab, selectedText, selectionRange, showTransientMessage, aiSettings]
+    [actionLoading, providerInitialized, activeTab, selectedText, selectionRange, showTransientMessage, aiSettings, execution]
   );
 
   /**
@@ -323,13 +323,13 @@ export function useAIActions({
   const executeWithStreaming = useCallback(
     async (streamFn, actionId, context, options, selection) => {
       streamingTextRef.current = '';
-      let metadata = {};
+      let metadata = { ...options.providerManager?.metadata };
       const controller = new AbortController();
       actionAbortRef.current = controller;
       const streamOptions = { ...options, signal: controller.signal, onMetadata: value => { metadata = value; } };
 
       const onChunk = (text, isDone) => {
-        if (isDone) return;
+        if (isDone || controller.signal.aborted) return;
         streamingTextRef.current += text;
 
         // Throttle UI updates to ~60ms to avoid excessive re-renders
@@ -349,6 +349,7 @@ export function useAIActions({
 
       try {
         const result = await streamFn(context, onChunk, streamOptions);
+        if (controller.signal.aborted) return null;
 
         // Clear any pending throttle and set final result
         if (streamThrottleRef.current) {
@@ -356,6 +357,7 @@ export function useAIActions({
           streamThrottleRef.current = null;
         }
 
+        result.metadata = { ...result.metadata, ...metadata };
         setActionResult(result);
 
         if (!result.success) {
@@ -366,11 +368,13 @@ export function useAIActions({
         if (actionId === ACTION_IDS.REFACTOR && result.success) {
           setSuggestion({
             actionId,
+            tabId: activeTab?.id,
+            sourceContent: activeTab?.content,
             originalCode: selection || activeTab?.content || '',
             suggestedCode: result.text,
             language: context.language,
             metadata: result.metadata,
-            selectionRange: selectionRange,
+            selectionRange: options.selectionRange ?? selectionRange,
           });
         }
 
@@ -393,6 +397,7 @@ export function useAIActions({
         }
         return null;
       } finally {
+        if (streamThrottleRef.current) { clearTimeout(streamThrottleRef.current); streamThrottleRef.current = null; }
         setActionLoading(false);
         streamingTextRef.current = '';
         actionAbortRef.current = null;
@@ -401,7 +406,7 @@ export function useAIActions({
     [activeTab, selectionRange]
   );
 
-  const cloudRetryProviders = aiSettings?.provider === 'chrome-nano' && actionError && lastRequestRef.current
+  const cloudRetryProviders = !execution?.isCustom && aiSettings?.provider === 'chrome-nano' && actionError && lastRequestRef.current
     ? providerManager.getAvailableProviders().filter(provider => provider.isReady && !isLocalProvider(provider.id) && provider.capabilities.includes(lastRequestRef.current.actionId))
     : [];
 
@@ -456,6 +461,7 @@ export function useAIActions({
   const acceptSuggestion = useCallback(
     (content) => {
       if (!activeTab) return;
+      if (suggestion && (suggestion.tabId !== activeTab.id || suggestion.sourceContent !== activeTab.content)) { showTransientMessage?.('The target file changed. Review or regenerate the suggestion before applying.', 'warn'); return; }
 
       // Strip markdown code fences if present (safety net)
       let cleanContent = content;
@@ -585,6 +591,7 @@ export function useAIActions({
     acceptSuggestion,
     openInNewTab,
     closeResults,
+    abortAction: () => { actionAbortRef.current?.abort(); setActionError('Generation cancelled. The provider may already have processed it.'); },
   };
 }
 

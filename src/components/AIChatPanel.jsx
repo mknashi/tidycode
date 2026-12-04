@@ -1,4 +1,5 @@
-import { isLocalProvider } from '../services/ai/privacyGuard.js';
+import AssistantIcon from './ai-assistant/AssistantIcon';
+import {skillCharacters} from '../services/skills/packages.js';
 /**
  * AIChatPanel Component
  *
@@ -8,7 +9,6 @@ import { isLocalProvider } from '../services/ai/privacyGuard.js';
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
-  MessageSquare,
   Loader2,
   X,
   Trash2,
@@ -22,10 +22,8 @@ import {
   Check,
   FileDown,
   Play,
-  Shield,
   Plus,
   History,
-  ChevronDown,
   Image,
 } from 'lucide-react';
 import AIProviderSelector from './AIProviderSelector.jsx';
@@ -122,24 +120,24 @@ function MessageContent({
                 <button
                   onClick={() => onApplyBlock(code)}
                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] ${btnClasses}`}
-                  title={`Replace content in ${activeFileName}`}
+                  title={`Review changes to ${activeFileName}`}
                 >
                   <Play className="w-3 h-3" />
-                  <span>Apply to {activeFileName}</span>
+                  <span>Review changes</span>
                 </button>
               )}
               {/* Open in new tab */}
               {onOpenInNewTab && (
                 <button
                   onClick={() => {
-                    const ext = lang || 'txt';
-                    onOpenInNewTab(code, `Chat Code.${ext}`);
+                    const ext = ({ javascript: 'js', typescript: 'ts', python: 'py', bash: 'sh', shell: 'sh', markdown: 'md' })[lang] || lang || 'txt';
+                    onOpenInNewTab(code, `Assistant draft.${ext}`);
                   }}
                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] ${btnClasses}`}
                   title="Open in new tab"
                 >
                   <FileDown className="w-3 h-3" />
-                  <span>New Tab</span>
+                  <span>Open as draft</span>
                 </button>
               )}
             </div>
@@ -186,16 +184,51 @@ export default function AIChatPanel({
   onNewSession,
   onLoadSession,
   onDeleteSession,
+  onRenameSession,
+  variant = 'compact',
+  connectionControl,
+  customConnectionSelected = false,
+  attachments = [],
+  onAttachFile,
+  onOpenProjectContext,
+  onOpenSkills,
+  activeSkills = [],
+  skillLibraryEntries = [],
+  onDeactivateSkill,
+  projectName,
+  contextBudget = 100000,
+  onRemoveAttachment,
+  persisted = false,
+  onPersistedChange,
+  storageError,
+  storageSaving,
+  historyReady = true,
+  onRetryStorage,
+  onOpenSettings,
+  runInfo,
+  destinationLabel = '',
+  conversationTitle = 'New conversation',
+  draft = '',
+  onDraftChange,
+  images,
+  onImagesChange,
 }) {
   const isDark = theme === 'dark';
-  const [input, setInput] = useState('');
-  const [includeFileContent, setIncludeFileContent] = useState(false);
+  const [localInput, setLocalInput] = useState('');
+  const input = onDraftChange ? draft : localInput;
+  const setInput = onDraftChange || setLocalInput;
+  const workspace = variant === 'workspace';
+  const [sessionSearch, setSessionSearch] = useState('');
+  const [renameId, setRenameId] = useState(null);
+  const [renameTitle, setRenameTitle] = useState('');
+  const [previewId, setPreviewId] = useState(null);
+
   const [copiedIndex, setCopiedIndex] = useState(null); // index of message with copy feedback
   const [copiedAll, setCopiedAll] = useState(false);
-  const [showPrivacyConsent, setShowPrivacyConsent] = useState(false);
-  const [dontShowAgain, setDontShowAgain] = useState(false);
   const [showSessionHistory, setShowSessionHistory] = useState(false);
-  const [pastedImages, setPastedImages] = useState([]); // Array of { dataUrl, name }
+  const [localImages, setLocalImages] = useState([]);
+  const pastedImages = images || localImages;
+  const setPastedImages = onImagesChange || setLocalImages; // Array of { dataUrl, name }
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
   const dragRef = useRef(null);
@@ -291,12 +324,13 @@ export default function AIChatPanel({
   );
 
   // Send message
-  const handleSend = useCallback(() => {
+  const handleSend = useCallback(async () => {
     if ((!input.trim() && pastedImages.length === 0) || isStreaming) return;
-    onSend?.(input.trim(), includeFileContent, pastedImages);
+    const accepted = await onSend?.(input.trim(), false, pastedImages);
+    if (accepted === false) return;
     setInput('');
     setPastedImages([]);
-  }, [input, isStreaming, includeFileContent, onSend, pastedImages]);
+  }, [input, isStreaming, onSend, pastedImages]);
 
   // Handle keyboard in textarea
   const handleKeyDown = useCallback(
@@ -399,31 +433,34 @@ export default function AIChatPanel({
 
   return (
     <div
-      className={`flex flex-col border-t ${borderColor} ${bgColor}`}
-      style={{ height }}
+      className={`relative flex flex-col min-h-0 min-w-0 ${workspace ? 'h-full' : 'border-t'} ${borderColor} ${bgColor}`}
+      style={workspace ? undefined : { height }}
     >
       {/* Resize Handle */}
-      <div
+      {!workspace && <div
         className={`h-1 cursor-ns-resize ${isDark ? 'hover:bg-blue-500/30' : 'hover:bg-blue-300/30'}`}
         onMouseDown={handleDragStart}
-      />
+      />}
 
       {/* Header */}
       <div
-        className={`flex items-center justify-between px-3 py-1.5 border-b ${borderColor} ${headerBg}`}
+        className={`flex flex-wrap items-center justify-between gap-1 px-3 py-1.5 border-b ${borderColor} ${headerBg}`}
       >
-        <div className="flex items-center gap-2">
-          <MessageSquare className="w-3.5 h-3.5 text-purple-400" />
-          <span className={`text-xs font-medium ${textColor}`}>AI Chat</span>
-          <AIProviderSelector
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+          {!workspace && <>
+            <AssistantIcon className="w-3.5 h-3.5 text-purple-400" />
+            <span className={`text-xs font-medium ${textColor}`}>AI Chat</span>
+          </>}
+          {connectionControl}
+          {!customConnectionSelected && <AIProviderSelector
             theme={theme}
             currentProvider={currentProvider}
             currentModel={currentModel}
-            onProviderChange={onProviderChange}
-            onModelChange={onModelChange}
+            onProviderChange={isStreaming ? undefined : onProviderChange}
+            onModelChange={isStreaming ? undefined : onModelChange}
             disabled={isStreaming}
             refreshKey={refreshKey}
-          />
+          />}
           {isStreaming && (
             <Loader2 className="w-3.5 h-3.5 text-blue-400 animate-spin" />
           )}
@@ -441,7 +478,7 @@ export default function AIChatPanel({
           </button>
 
           {/* Session History */}
-          <div className="relative" ref={sessionHistoryRef}>
+          <div className={workspace ? '' : 'relative'} ref={sessionHistoryRef}>
             <button
               onClick={() => setShowSessionHistory(prev => !prev)}
               disabled={isStreaming}
@@ -453,21 +490,26 @@ export default function AIChatPanel({
 
             {showSessionHistory && (
               <div
-                className={`absolute top-full right-0 mt-1 w-64 max-h-60 overflow-y-auto rounded border z-50 py-1 ${
+                className={`${workspace ? 'absolute top-12 left-0 bottom-0 w-80 max-w-full' : 'absolute top-full right-0 mt-1 w-64 max-h-60'} overflow-y-auto rounded border z-50 py-1 ${
                   isDark ? 'bg-gray-800 border-gray-700 shadow-lg' : 'bg-white border-gray-300 shadow-lg'
                 }`}
               >
-                {sessions.length === 0 ? (
-                  <div className={`px-3 py-2 text-xs ${mutedColor}`}>No saved sessions</div>
+                <div className="flex justify-between items-center px-3 py-2 text-xs"><strong>Conversations</strong><button title="Close conversation history" onClick={() => setShowSessionHistory(false)}><X className="w-4 h-4"/></button></div>
+                <input aria-label="Search conversations" placeholder="Find a conversation…" value={sessionSearch} onChange={event => setSessionSearch(event.target.value)} className={`w-full px-3 py-2 text-xs ${inputBg} ${textColor}`} />
+                {sessions.filter(session => session.title.toLowerCase().includes(sessionSearch.toLowerCase())).length === 0 ? (
+                  <div className={`px-3 py-2 text-xs ${mutedColor}`}>No conversations</div>
                 ) : (
-                  sessions.map((session) => (
+                  sessions.filter(session => session.title.toLowerCase().includes(sessionSearch.toLowerCase())).map((session) => (
                     <div
                       key={session.id}
                       className={`flex items-center justify-between px-3 py-1.5 text-xs gap-2 ${
                         isDark ? 'hover:bg-gray-700' : 'hover:bg-gray-100'
                       } ${session.id === activeSessionId ? (isDark ? 'bg-gray-700' : 'bg-gray-100') : ''}`}
                     >
-                      <button
+                      {renameId === session.id ? <form className="flex-1 min-w-0 flex" onSubmit={event => { event.preventDefault(); onRenameSession?.(session.id, renameTitle); setRenameId(null); }}>
+                        <input autoFocus aria-label="Conversation name" value={renameTitle} onChange={event => setRenameTitle(event.target.value)} className={`w-24 text-xs ${inputBg} ${textColor}`} maxLength={100}/>
+                        <button type="submit" title="Save conversation name"><Check className="w-3 h-3"/></button>
+                      </form> : <button
                         onClick={() => {
                           onLoadSession?.(session.id);
                           setShowSessionHistory(false);
@@ -476,9 +518,10 @@ export default function AIChatPanel({
                         title={session.title}
                       >
                         {session.title}
-                      </button>
-                      <span className={`text-[10px] flex-shrink-0 ${mutedColor}`}>
-                        {new Date(session.updatedAt).toLocaleDateString()}
+                      </button>}
+                      <button title={`Rename ${session.title}`} onClick={() => { setRenameId(session.id); setRenameTitle(session.title); }} className={`p-1 ${btnClasses}`}>✎</button>
+                      <span className={`text-[10px] flex-shrink-0 ${mutedColor}`} title={session.persisted ? 'Saved on this device' : 'Session only'}>
+                        {session.persisted ? 'Saved' : 'Session'}
                       </span>
                       <button
                         onClick={(e) => {
@@ -521,23 +564,36 @@ export default function AIChatPanel({
             <Trash2 className="w-3.5 h-3.5" />
           </button>
 
+          <button title="Export conversation" disabled={!messages.length || isStreaming} className={`p-1 rounded ${btnClasses}`} onClick={() => {
+            const url = URL.createObjectURL(new Blob([messages.map(message => `${message.role === 'user' ? 'You' : 'Assistant'}: ${message.content}${message.skills?.length ? '\nInstruction skills: '+message.skills.map(skill=>skill.name+' v'+skill.revision+' · package '+skill.packageHash+' · snapshot '+skill.snapshotHash).join('; ') : ''}`).join('\n\n')], { type: 'text/plain' }));
+            const link = document.createElement('a'); link.href = url; link.download = 'conversation.txt'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}><FileDown className="w-3.5 h-3.5"/></button>
+          {onOpenSettings && <button title="AI Settings" className={`p-1 rounded text-xs ${btnClasses}`} onClick={onOpenSettings}>Settings</button>}
           {/* Close */}
-          <button
+          {!workspace && <button
             onClick={onClose}
             className={`p-1 rounded ${btnClasses}`}
             title="Close"
           >
             <X className="w-3.5 h-3.5" />
-          </button>
+          </button>}
         </div>
       </div>
 
+      {workspace && <div className={`px-3 py-1 text-xs truncate ${textColor}`} title={conversationTitle}>{conversationTitle}</div>}
+      <div className={`flex flex-wrap items-center gap-2 px-3 py-1.5 text-[11px] border-b ${borderColor} ${mutedColor}`}>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={persisted} disabled={isStreaming || !historyReady} onChange={event => onPersistedChange?.(event.target.checked)}/>Save conversation on this device</label>
+        <span>{!historyReady ? 'Loading history…' : storageSaving && persisted ? 'Saving…' : persisted ? 'Includes messages and attached context' : 'Session only · cleared on reload'}</span>
+      </div>
+      {destinationLabel && <div className={`px-3 py-1 text-[10px] truncate ${mutedColor}`} title={destinationLabel}>To: {destinationLabel}</div>}
+      {runInfo && <div role="status" className={`px-3 py-1 text-[11px] ${mutedColor}`}>Generating with {runInfo.provider} · {runInfo.model}</div>}
+      {storageError && <div role="alert" className="px-3 py-2 text-xs text-amber-500">{storageError} <button onClick={onRetryStorage} className="underline">Retry storage</button></div>}
       {/* Message List */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 py-2 space-y-3">
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-3">
         {/* Empty State */}
         {messages.length === 0 && !error && (
           <div className={`flex items-center justify-center h-full text-xs ${mutedColor}`}>
-            Start a conversation. Use ⇧⌘L to toggle this panel.
+            <div className="text-center max-w-xs space-y-3 px-4"><Bot className="w-8 h-8 mx-auto text-indigo-400"/><h2 className={`text-lg font-semibold ${textColor}`}>What are you working on?</h2><p>Ask a question, review code, or create something new. Add files explicitly when you need context.</p>{onOpenSettings && <button onClick={onOpenSettings} className="text-indigo-400 underline">Configure AI connection</button>}</div>
           </div>
         )}
 
@@ -568,6 +624,11 @@ export default function AIChatPanel({
                 >
                   {isUser ? (
                     <>
+                      {msg.attachments?.length > 0 && <details className="text-[10px] mb-2 opacity-80">
+                        <summary className="cursor-pointer">Attached context · {msg.attachments.length} item{msg.attachments.length === 1 ? '' : 's'}</summary>
+                        {msg.attachments.map((item, index) => <div key={item.id || index} className="mt-1"><strong>{item.title} · {item.kind || 'file'}</strong>{item.sha256 && <p className="break-all">{item.projectName}/{item.path} · lines {item.startLine}–{item.endLine} · SHA-256 {item.sha256}</p>}<pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all">{item.content}</pre></div>)}
+                      </details>}
+                      {msg.skills?.length > 0 && <details className="text-[10px] mb-2 opacity-80"><summary className="cursor-pointer">Instruction skills used · {msg.skills.length}</summary>{msg.skills.map(skill=><details key={skill.skillId} className="ml-2"><summary>{skill.name} · v{skill.revision}</summary><p className="break-all">Package SHA-256: {skill.packageHash}<br/>Snapshot SHA-256: {skill.snapshotHash}</p><pre className="max-h-32 overflow-auto whitespace-pre-wrap">{skill.instructions}</pre>{skill.resources.map(resource=><details key={resource.path}><summary>{resource.path}</summary><pre className="max-h-24 overflow-auto whitespace-pre-wrap">{resource.content}</pre></details>)}</details>)}</details>}
                       {/* Render attached images */}
                       {msg.images && msg.images.length > 0 && (
                         <div className="flex flex-wrap gap-1 mb-1">
@@ -589,6 +650,7 @@ export default function AIChatPanel({
                     </>
                   ) : (
                     <>
+                      {msg.execution && <div className={`text-[10px] mb-1 ${mutedColor}`} title={msg.execution.endpoint}>{msg.execution.connection} · {msg.execution.model}{msg.usage?.total_tokens !== undefined ? ` · ${msg.usage.total_tokens.toLocaleString()} tokens (provider reported)` : ''}</div>}
                       <MessageContent
                         content={msg.content}
                         codeBg={codeBg}
@@ -663,39 +725,12 @@ export default function AIChatPanel({
       {/* Input Area */}
       <div className={`border-t ${borderColor} ${headerBg}`}>
         {/* Context Toggle Row */}
-        <div className="flex items-center gap-2 px-3 py-1">
-          <button
-            onClick={() => {
-              if (!includeFileContent) {
-                // Turning ON — check privacy consent for non-local providers
-                const isLocal = isLocalProvider(currentProvider || providerName);
-                const acknowledged = localStorage.getItem('tidycode-ai-privacy-acknowledged');
-                if (!isLocal && !acknowledged) {
-                  setShowPrivacyConsent(true);
-                  return;
-                }
-              }
-              setIncludeFileContent((prev) => !prev);
-            }}
-            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] transition-colors ${
-              includeFileContent
-                ? 'bg-blue-400/10 text-blue-400'
-                : `${mutedColor} ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`
-            }`}
-            title={
-              includeFileContent
-                ? `File content of "${activeFileName}" will be included`
-                : 'Click to include current file content as context'
-            }
-          >
-            <FileCode className="w-3 h-3" />
-            <span>
-              {includeFileContent && activeFileName
-                ? `Include ${activeFileName}`
-                : 'Include file'}
-            </span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2 px-3 py-1">
+          <button onClick={() => onAttachFile?.(false)} disabled={isStreaming || !activeFileName} className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] ${btnClasses}`} title="Add a snapshot of the open file to context"><FileCode className="w-3 h-3"/>Add file</button>
+          <button onClick={() => onAttachFile?.(true)} disabled={isStreaming || !activeFileName} className={`px-2 py-1 rounded text-[11px] ${btnClasses}`} title="Add selected editor text to context">Add selection</button>
 
+          {onOpenProjectContext && <button onClick={onOpenProjectContext} disabled={isStreaming} className={`px-2 py-1 rounded text-[11px] ${btnClasses}`} title="Choose a folder and review files before attaching context">{projectName ? `Folder: ${projectName}` : 'Add folder'}</button>}
+          {onOpenSkills && <button onClick={onOpenSkills} disabled={isStreaming} className={`px-2 py-1 rounded text-[11px] ${btnClasses}`} title="Review and activate instruction skills">Skills{activeSkills.length ? ` (${activeSkills.length})` : ''}</button>}
           {/* Attach Image */}
           <button
             onClick={() => fileInputRef.current?.click()}
@@ -720,6 +755,14 @@ export default function AIChatPanel({
           />
         </div>
 
+        {activeSkills.length > 0 && <div className="px-3 py-1 space-y-1" aria-label="Active instruction skills">{activeSkills.map(skill=><details key={skill.skillId} className={`rounded border ${borderColor} p-1 text-[11px]`}><summary className="cursor-pointer text-indigo-400">{skill.name} · v{skill.revision} · {skill.resources.length} resources{skillLibraryEntries.find(item=>item.id===skill.skillId)?.packageHash !== skill.packageHash ? ' · Review update' : ''}</summary><div className="break-all px-1 space-y-1"><p>Package SHA-256: {skill.packageHash}<br/>Snapshot SHA-256: {skill.snapshotHash}</p><pre className="max-h-32 overflow-auto whitespace-pre-wrap">{skill.instructions}</pre>{skill.resources.map(resource=><details key={resource.path}><summary>{resource.path}</summary><pre className="max-h-24 overflow-auto whitespace-pre-wrap">{resource.content}</pre></details>)}<button disabled={isStreaming} onClick={()=>onDeactivateSkill?.(skill.skillId)} className="text-red-400">Deactivate {skill.name}</button></div></details>)}<p className={`text-[10px] ${mutedColor}`}>{(skillCharacters(activeSkills)+attachments.reduce((sum,item)=>sum+item.content.length,0)).toLocaleString()} / {contextBudget.toLocaleString()} context characters. Pinned for this conversation only. No scripts or tools run. Review updates in Skills.</p></div>}
+        {attachments.length > 0 && <div className="px-3 py-1 flex flex-wrap gap-1" aria-label="Attached context">
+          {attachments.map(item => <div key={item.id} className={`rounded border ${borderColor} text-[11px] max-w-full`}>
+            <div className="flex items-center"><button className="truncate px-2 py-1 text-indigo-400" title={`Preview ${item.title}`} onClick={() => setPreviewId(previewId === item.id ? null : item.id)}>{item.title} · {item.kind} · {item.content.length.toLocaleString()} chars</button><button title={`Remove context ${item.title}`} disabled={isStreaming} onClick={() => onRemoveAttachment?.(item.id)} className="p-1"><X className="w-3 h-3"/></button></div>
+            {previewId === item.id && <div className="px-2 pb-2">{item.projectId && <p className="text-[10px] break-all">{item.projectName}/{item.path} · lines {item.startLine}–{item.endLine}<br/>SHA-256: {item.sha256}<br/>Captured: {item.capturedAt}</p>}<pre className="max-h-36 overflow-auto whitespace-pre-wrap break-all">{item.content}</pre></div>}
+          </div>)}
+          <p className={`w-full text-[10px] ${mutedColor}`}>{attachments.reduce((sum,item)=>sum+item.content.length,0).toLocaleString()} / {contextBudget.toLocaleString()} context characters. Frozen snapshots; no automatic refresh or truncation. Message/history also use the connection budget. Remove and re-add to review changes.</p>
+        </div>}
         {/* Image Previews */}
         {pastedImages.length > 0 && (
           <div className="flex items-center gap-2 px-3 py-1 overflow-x-auto">
@@ -746,6 +789,7 @@ export default function AIChatPanel({
         {/* Input Row */}
         <div className="flex items-end gap-2 px-3 pb-2">
           <textarea
+            aria-label="Message AI Assistant"
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -775,7 +819,7 @@ export default function AIChatPanel({
           ) : (
             <button
               onClick={handleSend}
-              disabled={!input.trim() && pastedImages.length === 0}
+              disabled={!historyReady || (!input.trim() && pastedImages.length === 0)}
               className={`flex-shrink-0 p-1.5 rounded ${
                 input.trim() || pastedImages.length > 0
                   ? 'bg-blue-600 text-white hover:bg-blue-500'
@@ -789,64 +833,6 @@ export default function AIChatPanel({
         </div>
       </div>
 
-      {/* Privacy Consent Modal */}
-      {showPrivacyConsent && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 rounded-lg">
-          <div className={`mx-4 p-4 rounded-lg shadow-xl max-w-sm ${
-            isDark ? 'bg-gray-800 border border-gray-700' : 'bg-white border border-gray-200'
-          }`}>
-            <div className="flex items-center gap-2 mb-3">
-              <Shield className="w-5 h-5 text-yellow-500" />
-              <h3 className={`text-sm font-semibold ${isDark ? 'text-gray-100' : 'text-gray-900'}`}>
-                Privacy Notice
-              </h3>
-            </div>
-            <p className={`text-xs leading-relaxed mb-3 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-              Your file content will be sent to <strong>{providerName || 'the cloud AI provider'}</strong> for
-              processing. Code and file contents will leave your device via their API.
-            </p>
-            <p className={`text-xs mb-3 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-              Sensitive data (API keys, tokens, passwords) is automatically detected and blocked before sending.
-              For on-device AI, choose Private AI in a supported Chrome browser or local Ollama in the desktop app.
-            </p>
-            <label className={`flex items-center gap-2 mb-4 text-xs cursor-pointer ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-              <input
-                type="checkbox"
-                checked={dontShowAgain}
-                onChange={(e) => setDontShowAgain(e.target.checked)}
-                className="rounded"
-              />
-              Don&apos;t show this again
-            </label>
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => {
-                  setShowPrivacyConsent(false);
-                  setDontShowAgain(false);
-                }}
-                className={`px-3 py-1.5 rounded text-xs ${
-                  isDark ? 'bg-gray-700 text-gray-300 hover:bg-gray-600' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  if (dontShowAgain) {
-                    localStorage.setItem('tidycode-ai-privacy-acknowledged', 'true');
-                  }
-                  setShowPrivacyConsent(false);
-                  setDontShowAgain(false);
-                  setIncludeFileContent(true);
-                }}
-                className="px-3 py-1.5 rounded text-xs bg-blue-600 text-white hover:bg-blue-500"
-              >
-                I Understand
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

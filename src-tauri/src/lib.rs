@@ -1,3 +1,4 @@
+mod ai_transport;
 mod api_vault;
 mod api_http;
 use std::process::{Command, Stdio};
@@ -3178,7 +3179,13 @@ pub fn run() {
         })
         .manage(FileOpenState::default())
         .manage(api_http::ApiHttpState::default())
+        .manage(ai_transport::LlmState::default())
         .invoke_handler(tauri::generate_handler![
+            ai_transport::llm_credential_set,
+            ai_transport::llm_credential_delete,
+            ai_transport::llm_stream_request,
+            ai_transport::llm_stream_ack,
+            ai_transport::llm_stream_cancel,
             api_vault::api_vault_get,
             api_vault::api_vault_set,
             api_vault::api_vault_delete,

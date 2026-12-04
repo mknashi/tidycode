@@ -173,6 +173,7 @@ export default function ApiClientWorkspace({
   client,
   aiSettings,
   aiService,
+  aiExecution,
 }) {
   const { active: request, execution } = client;
   const resolution = useMemo(
@@ -820,6 +821,7 @@ export default function ApiClientWorkspace({
           request={testDataTarget.request}
           target={testDataTarget.target}
           theme={theme}
+          aiExecution={aiExecution}
           aiSettings={aiSettings}
           aiService={aiService}
           onClose={() => setTestDataTarget(null)}

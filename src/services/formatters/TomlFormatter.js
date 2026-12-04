@@ -1,3 +1,4 @@
+import { parseTOMLDocument, formatStructureTOML } from '../../utils/tomlStructureEditing.js';
 import * as TOML from 'smol-toml';
 import { BaseFormatter } from './BaseFormatter.js';
 
@@ -65,7 +66,7 @@ export class TomlFormatter extends BaseFormatter {
 
   validate(content) {
     try {
-      TOML.parse(content);
+      parseTOMLDocument(content);
       return { valid: true, errors: [], warnings: [] };
     } catch (error) {
       return {
@@ -83,6 +84,7 @@ export class TomlFormatter extends BaseFormatter {
     } = options;
 
     try {
+      if (!sortKeys) return { formatted: formatStructureTOML(content), errors: [] };
       let parsed = TOML.parse(content);
 
       if (sortKeys) {
@@ -304,8 +306,8 @@ export class TomlFormatter extends BaseFormatter {
 
     return {
       message,
-      line: lineMatch ? parseInt(lineMatch[1], 10) : (error.line || null),
-      column: colMatch ? parseInt(colMatch[1], 10) : (error.column || null),
+      line: lineMatch ? parseInt(lineMatch[1], 10) : (error.lineNumber ?? error.line ?? null),
+      column: colMatch ? parseInt(colMatch[1], 10) : (error.lineNumber != null ? error.column + 1 : error.column || null),
       reason: 'TOML syntax error',
       severity: 'error',
       format: 'toml'
