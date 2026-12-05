@@ -21,8 +21,9 @@ import { css } from '@codemirror/lang-css';
 import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
 import { StreamLanguage } from '@codemirror/language';
-import { yaml } from '@codemirror/legacy-modes/mode/yaml';
+import { yaml } from '@codemirror/lang-yaml';
 import { toml } from '@codemirror/legacy-modes/mode/toml';
+import { tomlFolding } from '../utils/codemirror/tomlFolding';
 
 // Theme imports
 import { oneDark } from '@codemirror/theme-one-dark';
@@ -178,10 +179,10 @@ const CodeMirrorEditor = forwardRef(({
       'json': json(),
       'markdown': markdown(),
       'markup': html(), // For XML/HTML
-      'yaml': StreamLanguage.define(yaml),
-      'yml': StreamLanguage.define(yaml),
-      'toml': StreamLanguage.define(toml),
-      'config': StreamLanguage.define(toml), // Default for config files
+      'yaml': yaml(),
+      'yml': yaml(),
+      'toml': [StreamLanguage.define(toml), tomlFolding],
+      'config': [StreamLanguage.define(toml), tomlFolding], // Default for config files
     };
     if (lang === 'text') return [];
     return langMap[lang] || javascript();
